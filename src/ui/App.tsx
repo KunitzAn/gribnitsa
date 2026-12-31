@@ -10,6 +10,7 @@ export function App() {
   const saved = useGame((g) => g.saved)
   const start = useGame((g) => g.start)
   const resume = useGame((g) => g.resume)
+  const learn = useGame((g) => g.learn)
   const [open, setOpen] = useState<'settings' | 'rules' | null>(null)
   const close = useCallback(() => setOpen(null), [])
 
@@ -27,6 +28,7 @@ export function App() {
             <button className="ghost-btn" onClick={() => setOpen('rules')}>Правила</button>
             <button className="ghost-btn" onClick={() => setOpen('settings')}>Настройки</button>
           </div>
+          <button className="help-btn" onClick={learn} aria-label="Научиться играть">?</button>
         </motion.nav>
       )}
       <AnimatePresence mode="wait">

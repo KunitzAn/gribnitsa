@@ -1,17 +1,21 @@
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useState } from 'react'
 import { RULES, canAffordCap, capCells, phaseOf, points, roundOf, winner, type Kind } from '../core/rules.ts'
+import { LESSONS } from '../game/lessons.ts'
 import { ME, useGame } from '../game/store.ts'
 import { Drop, Stamp } from './art.tsx'
 import { PHASE_LINE, PHASE_NAME, THEIR_TURN, YOUR_TURN, clock } from './text.ts'
 
 export function Hud({ onSettings }: { onSettings: () => void }) {
-  const { state: s, mode, setMode, say, note, banner, result } = useGame()
+  const { state: s, mode, setMode, say, note, banner, result, lesson, learn } = useGame()
+  // В обучении живёт только тот листок, о котором говорит текст
+  const goal = lesson === null ? null : LESSONS[lesson].goal
+  const taught = (kind: Kind) => !goal || goal.t === kind
   const phase = phaseOf(s)
   const mine = s.turn === ME && !s.over
 
   const pick = (kind: Kind) => {
-    if (!mine) return
+    if (!mine || !taught(kind)) return
     if (mode.t === 'cap' && mode.kind === kind) return setMode({ t: 'grow' })
     if (s.sap[ME] < RULES.capCost) return say(`На гриб нужно ${RULES.capCost} сока`)
     if (!capCells(s, ME).length) return say('Дотянись до верхнего ряда, там растут грибы')
@@ -40,27 +44,59 @@ export function Hud({ onSettings }: { onSettings: () => void }) {
       <AnimatePresence>
         {!result && (
           <motion.footer className="panel" exit={{ opacity: 0, y: 40 }} initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }}>
+            {lesson !== null ? <Coach step={lesson} /> : (
             <div className="hint-row">
               <Hint text={hint} note={note} wavy={phase === 'bloom' || phase === 'one'} />
               {mode.t !== 'grow' ? (
                 <button className="ghost-btn" onClick={() => setMode({ t: 'grow' })}>Отмена</button>
               ) : (
-                <button className="ghost-btn" onClick={onSettings}>Меню</button>
+                <div className="corner">
+                  <button className="ghost-btn" onClick={onSettings}>Меню</button>
+                  <button className="help-btn" onClick={learn} aria-label="Научиться играть">?</button>
+                </div>
               )}
             </div>
+            )}
+            {goal?.t !== 'read' && (
             <div className="tools" style={{ gridTemplateColumns: `52px ${RULES.sheet.mirror}fr ${RULES.sheet.spiral}fr` }}>
               <div className="sap" role="img" aria-label={`Сок: ${s.sap[ME]} из ${RULES.maxSap}`}>
                 <Drop level={s.sap[ME]} max={RULES.maxSap} />
                 <b>{s.sap[ME]}</b>
               </div>
-              <Sheet kind="mirror" left={s.sheet[ME].mirror} ready={mine && canAffordCap(s, 'mirror', ME) && capCells(s, ME).length > 0} picked={mode.t === 'cap' && mode.kind === 'mirror'} onPick={pick} />
-              <Sheet kind="spiral" left={s.sheet[ME].spiral} ready={mine && canAffordCap(s, 'spiral', ME) && capCells(s, ME).length > 0} picked={mode.t === 'center' || (mode.t === 'cap' && mode.kind === 'spiral')} onPick={pick} />
+              <Sheet kind="mirror" left={s.sheet[ME].mirror} call={mine && goal?.t === 'mirror' && mode.t === 'grow'} ready={mine && taught('mirror') && canAffordCap(s, 'mirror', ME) && capCells(s, ME).length > 0} picked={mode.t === 'cap' && mode.kind === 'mirror'} onPick={pick} />
+              <Sheet kind="spiral" left={s.sheet[ME].spiral} call={mine && goal?.t === 'spiral' && mode.t === 'grow'} ready={mine && taught('spiral') && canAffordCap(s, 'spiral', ME) && capCells(s, ME).length > 0} picked={mode.t === 'center' || (mode.t === 'cap' && mode.kind === 'spiral')} onPick={pick} />
             </div>
+            )}
           </motion.footer>
         )}
       </AnimatePresence>
       <AnimatePresence>{result && <Result />}</AnimatePresence>
     </>
+  )
+}
+
+/** Обучение: короткий текст, а делать всё нужно на поле. */
+function Coach({ step }: { step: number }) {
+  const { nextLesson, leaveLesson, parked, mode } = useGame()
+  const { title, text, goal } = LESSONS[step]
+  const last = step === LESSONS.length - 1
+  let line = text
+  if (mode.t === 'cap') line = 'Теперь коснись светящейся клетки в верхнем ряду, гриб вырастет над ней.'
+  if (mode.t === 'center') line = 'Коснись клетки со спиралью, она станет центром.'
+  return (
+    <section className="coach" aria-live="polite">
+      <header>
+        <h2>{title}</h2>
+        <small>{step + 1} из {LESSONS.length}</small>
+        <button onClick={() => leaveLesson(false)} aria-label="Закончить обучение">✕</button>
+      </header>
+      <p>{line}</p>
+      {goal.t === 'read' && (
+        <button className="main-btn" onClick={() => (last ? leaveLesson(true) : nextLesson())}>
+          {!last ? 'Дальше' : parked ? 'Вернуться к партии' : 'Играть'}
+        </button>
+      )}
+    </section>
   )
 }
 
@@ -99,9 +135,9 @@ function Hint({ text, note, wavy }: { text: string; note: { text: string; id: nu
 const KIND_NAME: Record<Kind, string> = { mirror: 'Зеркальник', spiral: 'Спиральник' }
 
 /** Листок с перфорацией: использованный квадратик отрывается. */
-function Sheet({ kind, left, ready, picked, onPick }: { kind: Kind; left: number; ready: boolean; picked: boolean; onPick: (k: Kind) => void }) {
+function Sheet({ kind, left, ready, call, picked, onPick }: { kind: Kind; left: number; ready: boolean; call: boolean; picked: boolean; onPick: (k: Kind) => void }) {
   return (
-    <button className={`sheet ${ready ? 'ready' : ''} ${picked ? 'picked' : ''}`} disabled={!left} onClick={() => onPick(kind)} aria-pressed={picked} aria-label={`${KIND_NAME[kind]}, осталось ${left}`}>
+    <button className={`sheet ${ready ? 'ready' : ''} ${picked ? 'picked' : ''} ${call ? 'call' : ''}`} disabled={!left} onClick={() => onPick(kind)} aria-pressed={picked} aria-label={`${KIND_NAME[kind]}, осталось ${left}`}>
       <span className="squares">
         {Array.from({ length: RULES.sheet[kind] }, (_, i) => (
           <span className="slot" key={i}>

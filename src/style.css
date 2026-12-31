@@ -50,7 +50,27 @@
     pointer-events: none;
   }
   .menu button { pointer-events: auto; }
-  .menu > button { min-width: 230px; min-height: 54px; font-size: 18px; }
+  .menu > button:not(.help-btn) { min-width: 230px; min-height: 54px; font-size: 18px; }
+
+  .help-btn {
+    width: 44px; height: 44px; flex-shrink: 0; border-radius: 50%;
+    background: rgb(21 7 37 / .72); color: var(--color-honey); font-size: 20px; font-weight: 600;
+    transition: transform .15s;
+  }
+  .help-btn:active { transform: scale(.92); }
+  .menu .help-btn { position: absolute; right: 16px; bottom: calc(env(safe-area-inset-bottom) + 34px); }
+  .corner { @apply flex shrink-0 items-center gap-2; }
+
+  /* обучение: карточка закрывает только нижние пустые ряды поля */
+  .coach { background: rgb(21 7 37 / .9); border-radius: 18px; padding: 6px 6px 14px 16px; }
+  .coach header { @apply flex items-center gap-3; }
+  .coach h2 { font-size: 18px; font-weight: 600; color: var(--color-honey); flex: 1; }
+  .coach small { font-size: 13px; opacity: .75; }
+  .coach header button { width: 44px; height: 44px; font-size: 17px; }
+  .coach p { font-size: 16px; line-height: 1.35; padding-right: 10px; }
+  .coach .main-btn { min-height: 46px; margin-top: 12px; font-size: 16px; padding: 0 26px; }
+  .sheet.call .squares { animation: call 1.3s ease-in-out infinite; }
+  @keyframes call { 50% { transform: translateY(-5px) scale(1.05); } }
 
   /* верх */
   .top {
@@ -162,5 +182,5 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .hint i, .sap-wave { animation: none; }
+  .hint i, .sap-wave, .sheet.call .squares { animation: none; }
 }

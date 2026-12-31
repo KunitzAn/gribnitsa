@@ -5,6 +5,7 @@ import {
   type Action, type GameEvent, type Kind, type Phase, type Player, type State,
 } from '../core/rules.ts'
 import { think } from './brain.ts'
+import { LESSONS, fits, lessonField, prepare } from './lessons.ts'
 
 export const ME: Player = 0
 
@@ -30,6 +31,13 @@ interface Store {
   result: boolean
   saved: boolean
   settings: Settings
+  /** номер шага обучения, null — обычная игра */
+  lesson: number | null
+  /** обучение открыли посреди партии: после него к ней вернёмся */
+  parked: State | null
+  learn: () => void
+  nextLesson: () => void
+  leaveLesson: (play: boolean) => void
   start: () => void
   resume: () => void
   menu: () => void
@@ -111,8 +119,24 @@ export const useGame = create<Store>()((set, get) => {
 
   function begin(state: State) {
     session++
-    set({ screen: 'game', state, events: [], tick: 0, mode: { t: 'grow' }, result: false, note: null, saved: true, banner: { phase: phaseOf(state), id: ++ids } })
+    set({ screen: 'game', lesson: null, parked: null, state, events: [], tick: 0, mode: { t: 'grow' }, result: false, note: null, saved: true, banner: { phase: phaseOf(state), id: ++ids } })
     if (state.turn !== ME) void rival()
+  }
+
+  /** Ставит шаг обучения. Сохранённую партию обучение не трогает. */
+  function lesson(n: number, from: State) {
+    const { state, events } = prepare(from, n)
+    set({ lesson: n, state, events, tick: get().tick + 1, mode: { t: 'grow' } })
+  }
+
+  function study(a: Action) {
+    const n = get().lesson!
+    if (!fits(LESSONS[n].goal, a)) return
+    const mine = session
+    const { state, events } = play(get().state, a)
+    set({ state, events, tick: get().tick + 1, mode: { t: 'grow' } })
+    // Даём досмотреть, что изменилось, и только потом меняем текст
+    setTimeout(() => mine === session && lesson(n + 1, state), a.t === 'raise' ? 2300 : 1700)
   }
 
   return {
@@ -126,20 +150,46 @@ export const useGame = create<Store>()((set, get) => {
     result: false,
     saved: load() !== null,
     settings: { ...defaults, ...read<Partial<Settings>>(PREFS) },
+    lesson: null,
+    parked: null,
+
+    learn: () => {
+      session++
+      const { screen, state } = get()
+      const parked = screen === 'game' && !state.over ? state : null
+      set({ screen: 'game', parked, lesson: 0, state: prepare(lessonField(), 0).state, events: [], tick: 0, mode: { t: 'grow' }, result: false, note: null, banner: null })
+    },
+    nextLesson: () => {
+      const { lesson: n, state } = get()
+      if (n !== null && LESSONS[n].goal.t === 'read' && n + 1 < LESSONS.length) lesson(n + 1, state)
+    },
+    leaveLesson: (go) => {
+      const { parked, menu } = get()
+      if (parked) begin(parked)
+      else if (go) begin(newGame(randomSeed()))
+      else menu()
+    },
 
     start: () => begin(newGame(randomSeed())),
     resume: () => begin(load() ?? newGame(randomSeed())),
     menu: () => {
       session++
-      set({ screen: 'menu', saved: load() !== null, result: false, banner: null })
+      set({ screen: 'menu', lesson: null, parked: null, saved: load() !== null, result: false, banner: null })
     },
     act: (a) => {
       const { state } = get()
-      if (state.turn === ME && isLegal(state, a)) apply(a)
+      if (state.turn !== ME || !isLegal(state, a)) return
+      if (get().lesson === null) apply(a)
+      else study(a)
     },
     tapCell: (cell) => {
-      const { state, mode, act, say } = get()
+      const { state, mode, act, say, lesson: n } = get()
       if (state.over || state.turn !== ME || cell < 0) return
+      if (n !== null) {
+        // В обучении нажимается только то, о чём говорит текст
+        const goal = LESSONS[n].goal
+        if (goal.t === 'read' || cell !== (mode.t === 'center' && goal.t === 'spiral' ? goal.center : goal.cell)) return
+      }
       if (mode.t === 'grow') {
         const from = growTargets(state).get(cell)
         if (from !== undefined) act({ t: 'grow', from, to: cell })

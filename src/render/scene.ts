@@ -22,6 +22,8 @@ export interface Marks {
   /** клетка под пальцем и откуда к ней потянется нить */
   ghost: { from: number; to: number } | null
   who: Player
+  /** куда зовёт обучение, -1 — никуда */
+  beacon?: number
 }
 
 interface Edge extends Life {
@@ -533,6 +535,11 @@ export class Scene {
         sprite(b, o.x, o.y, c * 0.95, c * 0.95, [0, 0.1, 0, 1], [p, 0, 0, c])
       })
       for (const cap of s.caps) this.capSprite(b, cap, 0)
+    }
+    const beacon = this.marks.beacon ?? -1
+    if (beacon >= 0) {
+      const p = this.pos(beacon)
+      for (const o of [0, 0.5]) sprite(b, p.x, p.y, c * 1.5, c * 1.5, [7, 0, (now * 0.55 + o) % 1, 1], [this.marks.who, 0, 0, c])
     }
     this.fx = this.fx.filter((f) => now < f.start + f.dur)
     for (const f of this.fx) {

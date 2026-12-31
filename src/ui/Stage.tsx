@@ -3,8 +3,21 @@ import type { Sound } from '../audio/sound.ts'
 import { N } from '../core/board.ts'
 import { canSpiral, capCells, growTargets, newGame, phaseOf, play, type State } from '../core/rules.ts'
 import { think } from '../game/brain.ts'
+import { LESSONS } from '../game/lessons.ts'
 import { ME, randomSeed, useGame, type Mode } from '../game/store.ts'
 import { HI, Scene, type Marks } from '../render/scene.ts'
+
+/** В обучении светится только нужная клетка. */
+function lessonMarks(s: State, mode: Mode, over: number, n: number): Marks {
+  const goal = LESSONS[n].goal
+  const hi = new Map<number, number>()
+  const none = { hi, ghost: null, who: ME }
+  if (s.turn !== ME || goal.t === 'read' || (goal.t !== 'grow' && mode.t === 'grow')) return none
+  const all = marksFor(s, mode, over)
+  const cell = mode.t === 'center' && goal.t === 'spiral' ? goal.center : goal.cell
+  hi.set(cell, all.hi.get(cell) ?? HI.none)
+  return { hi, ghost: over === cell ? all.ghost : null, who: ME, beacon: cell }
+}
 
 function marksFor(s: State, mode: Mode, over: number): Marks {
   const hi = new Map<number, number>()
@@ -42,7 +55,8 @@ export function Stage() {
 
     const marks = () => {
       const g = useGame.getState()
-      scene?.setMarks(g.screen === 'game' ? marksFor(g.state, g.mode, over) : { hi: new Map(), ghost: null, who: ME })
+      if (g.screen !== 'game') scene?.setMarks({ hi: new Map(), ghost: null, who: ME })
+      else scene?.setMarks(g.lesson === null ? marksFor(g.state, g.mode, over) : lessonMarks(g.state, g.mode, over, g.lesson))
     }
 
     /** В меню две сети сами растут на фоне. */
