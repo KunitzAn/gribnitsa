@@ -21,5 +21,5 @@ await Promise.all(phones.map(async ([w, h, k]) => {
   const size = 132 * k
   const round = Buffer.from(`<svg width="${size}" height="${size}"><rect width="${size}" height="${size}" rx="${size * 0.23}"/></svg>`)
   const mark = await sharp(svg, { density: 300 }).resize(size, size).composite([{ input: round, blend: 'dest-in' }]).png().toBuffer()
-  await sharp({ create: { width: w * k, height: h * k, channels: 3, background: '#0a0618' } }).composite([{ input: mark }]).png({ palette: true }).toFile(out(`splash/${w}x${h}@${k}.png`))
+  await sharp({ create: { width: w * k, height: h * k, channels: 3, background: '#0a0618' } }).composite([{ input: mark }]).png({ palette: true }).toFile(out(`splash/${w}x${h}-${k}.png`))
 }))
