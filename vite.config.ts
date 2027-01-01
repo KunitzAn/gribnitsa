@@ -1,7 +1,21 @@
+import { readdirSync } from 'node:fs'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
-import { defineConfig } from 'vite'
+import { defineConfig, type Plugin } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
+
+/** Заставки айфона: картинка под каждый размер экрана, иначе iOS показывает пустоту. Делает их `npm run icons`. */
+const splash = (): Plugin => ({
+  name: 'splash',
+  transformIndexHtml: () =>
+    readdirSync('public/splash').filter((f) => f.endsWith('.png')).map((f) => {
+      const [w, h, k] = f.match(/\d+/g)!
+      return {
+        tag: 'link', injectTo: 'head',
+        attrs: { rel: 'apple-touch-startup-image', href: `/splash/${f}`, media: `(device-width: ${w}px) and (device-height: ${h}px) and (-webkit-device-pixel-ratio: ${k}) and (orientation: portrait)` },
+      }
+    }),
+})
 
 export default defineConfig({
   // Комнаты для игры с другом живут в Worker: `npm run dev:api` рядом с `npm run dev`
@@ -9,6 +23,7 @@ export default defineConfig({
   build: { chunkSizeWarningLimit: 900 },
   plugins: [
     react(),
+    splash(),
     tailwindcss(),
     VitePWA({
       registerType: 'autoUpdate',
@@ -36,7 +51,7 @@ export default defineConfig({
         // Под /api/ будет игра с другом, её из кэша отдавать нельзя
         navigateFallbackDenylist: [/^\/api\//],
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
-        globIgnores: ['icons/**'],
+        globIgnores: ['icons/**', 'splash/**'],
       },
     }),
   ],

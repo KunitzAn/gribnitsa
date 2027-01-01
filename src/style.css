@@ -166,6 +166,10 @@
   }
   @media (min-width: 640px) { .modal { border-radius: 26px; } }
   .modal:focus { outline: none; }
+  /* полоска подсказывает, что окно можно смахнуть */
+  @media (max-width: 639px) { .modal::before { content: ''; flex-shrink: 0; width: 40px; height: 5px; margin: -12px auto -6px; border-radius: 3px; background: rgb(255 243 220 / .35); } }
+  .modal > header, .modal:not(.long) { touch-action: none; }
+  .modal input { touch-action: manipulation; }
   .modal h2 { font-family: var(--font-poster); font-size: 28px; line-height: 1.1; color: var(--color-honey); }
   .modal .row { justify-content: flex-start; }
   .modal .ghost-btn { background: #3d2164; }

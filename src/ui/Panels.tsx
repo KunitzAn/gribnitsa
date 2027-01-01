@@ -1,11 +1,13 @@
-import { motion } from 'motion/react'
-import { useEffect, useRef, type ReactNode } from 'react'
+import { motion, useDragControls } from 'motion/react'
+import { useEffect, useRef, type PointerEvent, type ReactNode } from 'react'
 import { RULES } from '../core/rules.ts'
 import { useGame } from '../game/store.ts'
 import { Stamp } from './art.tsx'
 
 export function Modal({ title, onClose, children, foot = 'Готово' }: { title: string; onClose: () => void; children: ReactNode; foot?: string | null }) {
   const box = useRef<HTMLElement>(null)
+  const drag = useDragControls()
+  const moved = useRef(false)
   // Фокус на само окно: на кнопке внизу длинный текст открылся бы с конца
   useEffect(() => box.current?.focus({ preventScroll: true }), [])
   useEffect(() => {
@@ -13,9 +15,33 @@ export function Modal({ title, onClose, children, foot = 'Готово' }: { tit
     addEventListener('keydown', esc)
     return () => removeEventListener('keydown', esc)
   }, [onClose])
+  useEffect(() => {
+    const el = box.current!
+    const ro = new ResizeObserver(() => el.classList.toggle('long', el.scrollHeight > el.clientHeight + 1))
+    ro.observe(el)
+    for (const c of el.children) ro.observe(c)
+    return () => ro.disconnect()
+  }, [])
+  // Окно тянется вниз за любое место. Длинное — только за заголовок: остальное в нём листается
+  const grab = (e: PointerEvent) => {
+    moved.current = false
+    const el = box.current!
+    const at = e.target as HTMLElement
+    if (e.pointerType === 'mouse' || at.closest('input')) return
+    if (!el.classList.contains('long') || at.closest('header')) drag.start(e)
+  }
   return (
     <motion.div className="veil" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose}>
-      <motion.section ref={box} tabIndex={-1} className="modal" role="dialog" aria-modal="true" aria-label={title} initial={{ y: 60 }} animate={{ y: 0 }} exit={{ y: 60 }} transition={{ type: 'spring', stiffness: 320, damping: 30 }} onClick={(e) => e.stopPropagation()}>
+      <motion.section
+        ref={box} tabIndex={-1} className="modal" role="dialog" aria-modal="true" aria-label={title}
+        initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }} transition={{ type: 'spring', stiffness: 380, damping: 38 }}
+        drag="y" dragListener={false} dragControls={drag} dragConstraints={{ top: 0, bottom: 0 }} dragElastic={{ top: 0, bottom: 1 }} dragMomentum={false}
+        onPointerDown={grab} onDragStart={() => (moved.current = true)}
+        onDragEnd={(_, i) => (i.offset.y > 110 || i.velocity.y > 500) && onClose()}
+        // Потянули за кнопку — это не нажатие
+        onClickCapture={(e) => moved.current && (e.preventDefault(), e.stopPropagation())}
+        onClick={(e) => e.stopPropagation()}
+      >
         <header>
           <h2>{title}</h2>
           {!foot && <button onClick={onClose} aria-label="Закрыть">✕</button>}
