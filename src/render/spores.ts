@@ -1,9 +1,13 @@
 import { rng } from '../core/rng.ts'
 import type { State } from '../core/rules.ts'
+import { flipState } from '../online/view.ts'
 import { sporeBatch, type Pt } from './geometry.ts'
 
+/** Друзья видят партию отражённой друг для друга, а узор у них должен быть один. */
+export const fingerprint = (s: State) => Math.min(mark(s), mark(flipState(s)))
+
 /** Число из всей партии: другой ход — другой узор. */
-export function fingerprint(s: State): number {
+function mark(s: State): number {
   let h = s.seed >>> 0
   const add = (x: number) => (h = Math.imul(h ^ (x + 0x9e37), 0x01000193) >>> 0)
   s.owner.forEach((o, i) => add(o * 97 + i))

@@ -94,6 +94,7 @@ function candidates(s: State, rand: Rng): Action[] {
   for (const [to, from] of growTargets(s, p)) out.push({ t: 'grow', from, to })
   const spots = capCells(s, p)
   if (spots.length) {
+    if (canAffordCap(s, 'plain')) for (const cell of spots) out.push({ t: 'raise', kind: 'plain', cell })
     if (canAffordCap(s, 'mirror')) for (const cell of spots) out.push({ t: 'raise', kind: 'mirror', cell })
     if (canAffordCap(s, 'spiral')) {
       const centers: number[] = []

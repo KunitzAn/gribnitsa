@@ -4,6 +4,8 @@ import { defineConfig } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
 
 export default defineConfig({
+  // Комнаты для игры с другом живут в Worker: `npm run dev:api` рядом с `npm run dev`
+  server: { proxy: { '/api': { target: 'http://localhost:8788', ws: true } } },
   build: { chunkSizeWarningLimit: 900 },
   plugins: [
     react(),

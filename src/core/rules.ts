@@ -2,7 +2,11 @@ import { CELLS, N, NEIGHBORS, cellRC, distance, flip, mirrorAround, spiralLinks 
 import { rng } from './rng.ts'
 
 export type Player = 0 | 1
-export type Kind = 'mirror' | 'spiral'
+/** plain — простой гриб: только очки, без силы */
+export type Kind = 'plain' | 'mirror' | 'spiral'
+export const KINDS: Kind[] = ['plain', 'mirror', 'spiral']
+/** Простая игра или с силами грибов. Выбирается до партии. */
+export type Variant = 'simple' | 'magic'
 export const PHASES = ['dew', 'whisper', 'bloom', 'one', 'dawn'] as const
 export type Phase = (typeof PHASES)[number]
 
@@ -11,7 +15,8 @@ export const RULES = {
   rounds: 24,
   /** с какого раунда (от 0) начинается каждая фаза */
   phaseStart: [0, 6, 12, 18, 20],
-  startSap: [2, 3] as [number, number],
+  /** второй получает больше, чтобы первый ход не решал партию */
+  startSap: { simple: [1, 4], magic: [2, 3] } as Record<Variant, [number, number]>,
   maxSap: 9,
   cutCost: 3,
   capCost: 5,
@@ -22,7 +27,11 @@ export const RULES = {
   mirrorTurns: 2,
   /** действий за ход, пока сеть общая */
   oneActions: 2,
-  sheet: { mirror: 3, spiral: 2 } as Record<Kind, number>,
+  /** сколько грибов на листке у каждого */
+  sheet: {
+    simple: { plain: 5, mirror: 0, spiral: 0 },
+    magic: { plain: 0, mirror: 3, spiral: 2 },
+  } as Record<Variant, Record<Kind, number>>,
 }
 
 export interface Tree {
@@ -40,6 +49,7 @@ export interface Cap {
 
 export interface State {
   seed: number
+  variant: Variant
   trees: Tree[]
   hearts: [number, number]
   /** -1 пусто, иначе игрок */
@@ -106,7 +116,7 @@ function growRoot(rand: () => number, col: number, depth: number, taken: Set<num
   return cells
 }
 
-export function newGame(seed: number): State {
+export function newGame(seed: number, variant: Variant = 'magic'): State {
   const rand = rng(seed)
   const hearts: [number, number] = [cellRC(6, 1), cellRC(6, 7)]
   const taken = new Set<number>()
@@ -135,6 +145,7 @@ export function newGame(seed: number): State {
   owner[hearts[1]] = 1
   const s: State = {
     seed,
+    variant,
     trees,
     hearts,
     owner,
@@ -144,8 +155,8 @@ export function newGame(seed: number): State {
     caps: [],
     spirals: [],
     links: [],
-    sap: [...RULES.startSap],
-    sheet: [{ ...RULES.sheet }, { ...RULES.sheet }],
+    sap: [...RULES.startSap[variant]],
+    sheet: [{ ...RULES.sheet[variant] }, { ...RULES.sheet[variant] }],
     mirror: [0, 0],
     ply: 0,
     turn: 0,
@@ -315,7 +326,7 @@ export function isLegal(s: State, a: Action): boolean {
       return (
         canAffordCap(s, a.kind, p) &&
         capCells(s, p).includes(a.cell) &&
-        (a.kind === 'mirror' || (a.center !== undefined && a.center >= 0 && a.center < N && canSpiral(s, a.center)))
+        (a.kind !== 'spiral' || (a.center !== undefined && a.center >= 0 && a.center < N && canSpiral(s, a.center)))
       )
     case 'pass':
       return growTargets(s, p).size === 0
@@ -378,7 +389,7 @@ export function applyTo(s: State, a: Action, ev: GameEvent[] | null = null): Sta
     s.caps.push(cap)
     if (a.kind === 'mirror') {
       s.mirror[other(p)] = RULES.mirrorTurns
-    } else {
+    } else if (a.kind === 'spiral') {
       s.spirals.push({ center: a.center!, owner: p })
       s.links.push(...spiralLinks(a.center!))
     }

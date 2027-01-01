@@ -170,6 +170,23 @@
   .modal .row { justify-content: flex-start; }
   .modal .ghost-btn { background: #3d2164; }
   .modal .main-btn { flex-shrink: 0; }
+  .modal > header { @apply flex items-center justify-between gap-3; }
+  .modal > header button { width: 44px; height: 44px; margin: -8px -10px -8px 0; font-size: 18px; }
+  .modal button:disabled, .result button:disabled { opacity: .5; }
+  .ghost-btn.tall { min-height: 54px; font-size: 18px; flex-shrink: 0; }
+  .code {
+    width: 100%; text-align: center; font-size: 64px; line-height: 1.15; font-weight: 600;
+    color: var(--color-honey); letter-spacing: .14em; text-indent: .14em; font-variant-numeric: tabular-nums;
+    -webkit-user-select: text; user-select: text;
+  }
+  .enter label { display: block; text-align: center; margin-bottom: 8px; }
+  input.code { background: #150725; border-radius: 18px; height: 84px; font-size: 48px; }
+  input.code::placeholder { color: rgb(255 243 220 / .35); }
+  .trouble { color: var(--color-honey); text-align: center; min-height: 1.4em; text-shadow: 0 1px 6px #0a0418; }
+  .aside { font-size: 15px; line-height: 1.4; opacity: .85; }
+  .ask { @apply flex flex-wrap items-center gap-2; background: rgb(21 7 37 / .92); border-radius: 18px; padding: 10px 12px 10px 16px; }
+  .ask p { flex: 1 1 150px; font-size: 15px; line-height: 1.3; }
+  .ask .main-btn { min-height: 44px; padding: 0 20px; font-size: 15px; }
   .field { @apply flex items-center justify-between gap-4; min-height: 44px; }
   .field input { flex: 0 1 190px; accent-color: var(--color-pink); height: 44px; }
   .choice { display: flex; background: #150725; border-radius: 99px; padding: 3px; }

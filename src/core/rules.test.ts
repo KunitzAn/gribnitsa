@@ -116,7 +116,14 @@ describe('грибы', () => {
     expect(isLegal({ ...s, sap: [RULES.capCost - 1, 0] }, { t: 'raise', kind: 'mirror', cell: at(0, 1) })).toBe(false)
     const { state } = play(s, { t: 'raise', kind: 'mirror', cell: at(0, 1) })
     expect(points(state, 0)).toBe(RULES.capPoints)
-    expect(state.sheet[0].mirror).toBe(RULES.sheet.mirror - 1)
+    expect(state.sheet[0].mirror).toBe(RULES.sheet.magic.mirror - 1)
+  })
+  it('простой гриб даёт только очки', () => {
+    const s = { ...newGame(1, 'simple'), ...{ owner: ready().owner, trees: [], sap: [9, 9] as [number, number] } }
+    expect(isLegal(s, { t: 'raise', kind: 'mirror', cell: at(0, 1) })).toBe(false)
+    const { state } = play(s, { t: 'raise', kind: 'plain', cell: at(0, 1) })
+    expect([points(state, 0), state.mirror, state.links]).toEqual([RULES.capPoints, [0, 0], []])
+    expect(state.sheet[0].plain).toBe(RULES.sheet.simple.plain - 1)
   })
   it('Зеркальник отражает ровно два хода соперника', () => {
     let s = play(ready(), { t: 'raise', kind: 'mirror', cell: at(0, 1) }).state
@@ -173,7 +180,7 @@ describe('фазы', () => {
 describe('целые партии', () => {
   it('доходят до рассвета и не ломают правил', () => {
     for (let seed = 1; seed <= 12; seed++) {
-      let s = newGame(seed)
+      let s = newGame(seed, seed % 2 ? 'simple' : 'magic')
       const rand = rng(seed)
       let guard = 0
       while (!s.over) {

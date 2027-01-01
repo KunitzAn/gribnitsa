@@ -3,13 +3,13 @@ import type { Sound } from '../audio/sound.ts'
 import { N } from '../core/board.ts'
 import { canSpiral, capCells, growTargets, newGame, phaseOf, play, type State } from '../core/rules.ts'
 import { think } from '../game/brain.ts'
-import { LESSONS } from '../game/lessons.ts'
+import { lessonsFor } from '../game/lessons.ts'
 import { ME, randomSeed, useGame, type Mode } from '../game/store.ts'
 import { HI, Scene, type Marks } from '../render/scene.ts'
 
 /** В обучении светится только нужная клетка. */
 function lessonMarks(s: State, mode: Mode, over: number, n: number): Marks {
-  const goal = LESSONS[n].goal
+  const goal = lessonsFor(s)[n].goal
   const hi = new Map<number, number>()
   const none = { hi, ghost: null, who: ME }
   if (s.turn !== ME || goal.t === 'read' || (goal.t !== 'grow' && mode.t === 'grow')) return none
@@ -90,6 +90,7 @@ export function Stage() {
         demo++
         scene!.reset(g.state)
         scene!.setPhaseFrom(g.state)
+        if (g.state.over) scene!.finale()
         sound?.setPhase(phaseOf(g.state))
         marks()
       }

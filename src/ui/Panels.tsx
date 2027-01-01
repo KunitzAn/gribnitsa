@@ -4,7 +4,7 @@ import { RULES } from '../core/rules.ts'
 import { useGame } from '../game/store.ts'
 import { Stamp } from './art.tsx'
 
-function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+export function Modal({ title, onClose, children, foot = 'Готово' }: { title: string; onClose: () => void; children: ReactNode; foot?: string | null }) {
   const box = useRef<HTMLElement>(null)
   // Фокус на само окно: на кнопке внизу длинный текст открылся бы с конца
   useEffect(() => box.current?.focus({ preventScroll: true }), [])
@@ -16,16 +16,19 @@ function Modal({ title, onClose, children }: { title: string; onClose: () => voi
   return (
     <motion.div className="veil" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose}>
       <motion.section ref={box} tabIndex={-1} className="modal" role="dialog" aria-modal="true" aria-label={title} initial={{ y: 60 }} animate={{ y: 0 }} exit={{ y: 60 }} transition={{ type: 'spring', stiffness: 320, damping: 30 }} onClick={(e) => e.stopPropagation()}>
-        <h2>{title}</h2>
+        <header>
+          <h2>{title}</h2>
+          {!foot && <button onClick={onClose} aria-label="Закрыть">✕</button>}
+        </header>
         {children}
-        <button className="main-btn" onClick={onClose}>Готово</button>
+        {foot && <button className="main-btn" onClick={onClose}>{foot}</button>}
       </motion.section>
     </motion.div>
   )
 }
 
 export function Settings({ onClose, onRules }: { onClose: () => void; onRules: () => void }) {
-  const { settings: o, set, screen, start, menu } = useGame()
+  const { settings: o, set, screen, start, menu, online, again } = useGame()
   return (
     <Modal title="Настройки" onClose={onClose}>
       <label className="field">
@@ -34,18 +37,26 @@ export function Settings({ onClose, onRules }: { onClose: () => void; onRules: (
       </label>
       <Choice label="Звук" value={o.sound} options={[[true, 'Есть'], [false, 'Нет']]} onPick={(sound) => set({ sound })} />
       <Choice label="Вид" value={o.top} options={[[false, 'В разрезе'], [true, 'Сверху']]} onPick={(top) => set({ top })} />
-      <Choice label="Соперник" value={o.level} options={[['sleepy', 'Сонный'], ['awake', 'Бодрый']]} onPick={(level) => set({ level })} />
+      {!online && <Choice label="Соперник" value={o.level} options={[['sleepy', 'Сонный'], ['awake', 'Бодрый']]} onPick={(level) => set({ level })} />}
+      {!online && <Caps />}
+      {!online && screen === 'game' && <p className="aside">Грибы поменяются в новой партии.</p>}
       <div className="row">
         <button className="ghost-btn" onClick={onRules}>Правила</button>
         {screen === 'game' && (
           <>
-            <button className="ghost-btn" onClick={() => (start(), onClose())}>Новая партия</button>
+            <button className="ghost-btn" onClick={() => (online ? again() : start(), onClose())}>{online ? 'Начать заново' : 'Новая партия'}</button>
             <button className="ghost-btn" onClick={() => (menu(), onClose())}>На главный</button>
           </>
         )}
       </div>
     </Modal>
   )
+}
+
+/** Простые грибы или с силами: и в настройках, и перед игрой с другом. */
+export function Caps() {
+  const { settings: o, set } = useGame()
+  return <Choice label="Грибы" value={o.variant} options={[['simple', 'Простые'], ['magic', 'С силами']]} onPick={(variant) => set({ variant })} />
 }
 
 function Choice<T extends string | boolean>({ label, value, options, onPick }: { label: string; value: T; options: [T, string][]; onPick: (v: T) => void }) {
@@ -62,6 +73,8 @@ function Choice<T extends string | boolean>({ label, value, options, onPick }: {
 }
 
 export function Rules({ onClose }: { onClose: () => void }) {
+  const { screen, state, settings } = useGame()
+  const magic = (screen === 'game' ? state.variant : settings.variant) === 'magic'
   return (
     <Modal title="Как расти" onClose={onClose}>
       <div className="rules">
@@ -71,13 +84,17 @@ export function Rules({ onClose }: { onClose: () => void }) {
         <h3>Перережь</h3>
         <p>За {RULES.cutCost} сока можно прорасти сквозь чужую нить. Всё, что потеряло связь с сердцем, гаснет. Погасшую клетку можно съесть: +{RULES.eatSap} сок. Сделай петлю, и одним разрезом тебя не разорвать.</p>
         <h3>Подними гриб</h3>
-        <p>Дотянись до верхнего ряда, потрать {RULES.capCost} сока и выбери силу. Гриб даёт {RULES.capPoints} очка, но если его отрежут от сердца, он погибнет вместе с ними.</p>
+        <p>Дотянись до верхнего ряда, потрать {RULES.capCost} сока{magic && ' и выбери силу'}. Гриб даёт {RULES.capPoints} очка, но если его отрежут от сердца, он погибнет вместе с ними.</p>
+        {magic ? (
         <div className="kinds">
           <Stamp kind="mirror" />
           <p><b>Зеркальник.</b> Два следующих хода соперника отражаются: идёт влево, растёт вправо.</p>
           <Stamp kind="spiral" />
           <p><b>Спиральник.</b> Закручивает землю. Клетки с колечками одного цвета становятся соседними для обоих.</p>
         </div>
+        ) : (
+          <p>У грибов бывают и силы: отразить ходы соперника или закрутить землю. Их можно включить в настройках.</p>
+        )}
         <h3>Одно целое</h3>
         <p>Ближе к утру сети срастаются на два раунда. Расти можно от любой нити, по две за ход, а резать нельзя. Потом каждому остаётся то, что он вырастил сам и что связано с его сердцем.</p>
       </div>

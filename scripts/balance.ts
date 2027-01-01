@@ -5,15 +5,16 @@ import { chooseAction, type Level } from '../src/core/ai.ts'
 import { rng } from '../src/core/rng.ts'
 import { income, isLegal, netSize, newGame, play, points, winner, RULES } from '../src/core/rules.ts'
 
+// Простая игра: VARIANT=simple npm run balance
 // Проба других чисел: RULES='{"cutCost":3}' npm run balance
 Object.assign(RULES, JSON.parse(process.env.RULES ?? '{}'))
 
 type Totals = Record<string, number>
 
 function run(from: number, to: number, levels: [Level, Level]): Totals {
-  const t: Totals = { games: 0, first: 0, second: 0, draw: 0, points: 0, zero: 0, cuts: 0, caps: 0, capDead: 0, mirror: 0, spiral: 0, slips: 0, income: 0, net: 0, ms: 0, moves: 0, maxMs: 0, comeback: 0, splitLoss: 0, linkGrow: 0 }
+  const t: Totals = { games: 0, first: 0, second: 0, draw: 0, points: 0, zero: 0, cuts: 0, caps: 0, capDead: 0, plain: 0, mirror: 0, spiral: 0, slips: 0, income: 0, net: 0, ms: 0, moves: 0, maxMs: 0, comeback: 0, splitLoss: 0, linkGrow: 0 }
   for (let seed = from; seed < to; seed++) {
-    let s = newGame(seed)
+    let s = newGame(seed, process.env.VARIANT === 'simple' ? 'simple' : 'magic')
     const rand = rng(seed * 7919 + 1)
     let mid: number | null = null
     while (!s.over) {
@@ -66,7 +67,7 @@ if (isMainThread) {
     const per = (k: string) => (sum[k] / sum.games).toFixed(2)
     console.log(`\n${levels.join(' против ')}, партий ${sum.games}`)
     console.log(`  побед: первый ${sum.first}, второй ${sum.second}, ничьих ${sum.draw}, партий без грибов ${sum.zero}, перелом после середины ${sum.comeback}`)
-    console.log(`  за партию: очков ${per('points')}, грибов ${per('caps')} (зерк ${per('mirror')}, спир ${per('spiral')}, погибло ${per('capDead')}), перерезано ${per('cuts')}`)
+    console.log(`  за партию: очков ${per('points')}, грибов ${per('caps')} (прост ${per('plain')}, зерк ${per('mirror')}, спир ${per('spiral')}, погибло ${per('capDead')}), перерезано ${per('cuts')}`)
     console.log(`  сбито зеркалом ${per('slips')}, ростков через спираль ${per('linkGrow')}, погасло при разрыве ${per('splitLoss')}, клеток в конце ${per('net')}, доход ${per('income')}`)
     console.log(`  думает ${(sum.ms / sum.moves).toFixed(1)} мс, максимум ${sum.maxMs.toFixed(0)} мс`)
   }

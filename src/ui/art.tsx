@@ -2,6 +2,16 @@ import type { Kind } from '../core/rules.ts'
 
 /** Картинки на квадратиках листка. */
 export function Stamp({ kind }: { kind: Kind }) {
+  if (kind === 'plain') {
+    return (
+      <svg viewBox="0 0 40 40" aria-hidden="true">
+        <rect width="40" height="40" fill="#ffcf3f" />
+        <path d="M16 22C17 28 16.5 32 15 36H25C23.5 32 23 28 24 22Z" fill="#fff3dc" />
+        <path d="M5 23C5 12 11 6 20 6S35 12 35 23C35 25.5 5 25.5 5 23Z" fill="#ff2e6e" />
+        {[[13, 14, 2.6], [22, 11, 2.2], [28, 17, 2.8], [19.5, 19.5, 2], [9.500, 20.5, 1.5]].map(([x, y, r]) => <circle key={x} cx={x} cy={y} r={r} fill="#fff3dc" />)}
+      </svg>
+    )
+  }
   return kind === 'mirror' ? (
     <svg viewBox="0 0 40 40" aria-hidden="true">
       <rect width="40" height="40" fill="#ffcf3f" />

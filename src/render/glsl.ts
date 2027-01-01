@@ -522,7 +522,14 @@ vec4 mushroom(vec2 p, vec3 c, float kind, float grow) {
   vec3 bright = vMisc.x < 0.5 ? vec3(1.0, 0.76, 0.24) : vec3(0.62, 1.0, 0.56);
   deep = hue(deep, 0.35 * uTrip * sin(uTime * 0.4 + seed * 5.0));
   vec3 pat;
-  if (kind < 1.5) {
+  if (kind > 9.5) {
+    // Простой гриб: шляпка в крапинку
+    vec2 g2 = u * vec2(3.1, 3.4) + vec2(seed * 3.0, 0.3);
+    vec2 cell = floor(g2);
+    vec2 o2 = fract(g2) - 0.5 - (vec2(hash(cell), hash(cell + 9.0)) - 0.5) * 0.45;
+    float dot1 = smoothstep(0.05, -0.05, length(o2) - (0.2 + 0.14 * hash(cell + 3.0)) * (1.0 + 0.08 * sin(uTime * 1.5 + hash(cell) * 9.0)));
+    pat = mix(deep, mix(bright, vec3(1.0, 0.97, 0.88), 0.45), dot1);
+  } else if (kind < 1.5) {
     // Зеркальник: левая половина отражает правую
     vec2 m = vec2(abs(u.x), u.y);
     float f = m.x * 3.0 + sin(m.y * 7.0 + uTime * 0.7) * 0.7 + fbm(m * 3.0 + uTime * 0.12) * 2.0;
@@ -548,7 +555,8 @@ vec4 mushroom(vec2 p, vec3 c, float kind, float grow) {
 vec4 capTop(vec2 p, vec3 c, float kind, float grow) {
   float r = length(p) / (0.62 * max(grow, 0.02)), a = atan(p.y, p.x);
   float e = smoothstep(1.0 + 0.04 * sin(a * 9.0 + uTime), 0.94, r);
-  float f = kind < 1.5 ? sin(abs(p.x) * 22.0 + sin(p.y * 9.0 + uTime) * 1.4) : sin(a * 2.0 + log(r + 0.06) * 6.0 + uTime);
+  vec2 q = p * 4.6 + vec2(0.5 * floor(p.y * 4.6 + 0.5), 0.5);
+  float f = kind > 9.5 ? (0.3 - length(fract(q) - 0.5)) * 4.0 : kind < 1.5 ? sin(abs(p.x) * 22.0 + sin(p.y * 9.0 + uTime) * 1.4) : sin(a * 2.0 + log(r + 0.06) * 6.0 + uTime);
   vec3 pat = mix(c * 0.45, mix(c, vec3(1), 0.6), smoothstep(-0.25, 0.25, f));
   return vec4(mix(c * 0.45 * exp(-r * 1.6), pat, e), e);
 }
@@ -576,7 +584,7 @@ void main() {
   vec2 p = vL;
   vec4 o = vec4(0);
   if (kind < 0.5) o = heart(p, c);
-  else if (kind < 2.5) {
+  else if (kind < 2.5 || kind > 9.5) {
     float grow = clamp(vMisc.y, 0.0, 1.3);
     o = uTop < 0.5 ? mushroom(p, c, kind, grow) : capTop(p, c, kind, grow);
     if (vMisc.z > 0.0) {       // погиб
@@ -614,7 +622,7 @@ void main() {
     vec3 s = acid(vMisc.y);
     o = vec4(s * (smoothstep(0.16, 0.06, abs(r - 0.5)) + exp(-r * r * 5.0) * 0.3), 0.0);
   }
-  bool stays = kind > 0.5 && kind < 3.5; // грибы и глаза видны до конца
+  bool stays = (kind > 0.5 && kind < 3.5) || kind > 9.5; // грибы и глаза видны до конца
   finalColor = o * vInfo.w * (stays ? 1.0 : 1.0 - 0.9 * uFade);
 }`
 

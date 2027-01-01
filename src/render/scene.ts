@@ -580,7 +580,7 @@ export class Scene {
     const h = this.cell * 0.76
     const seed = (cap.cell * 0.37 + cap.ply * 0.11) % 1
     const shrink = 1 - dying * dying * 0.5
-    sprite(b, p.x, p.y + dying * h * 0.5, h * shrink, h * shrink, [cap.kind === 'mirror' ? 1 : 2, seed, 0, 1 - dying], [cap.owner, grow, dying, h], dying * (seed > 0.5 ? 1 : -1))
+    sprite(b, p.x, p.y + dying * h * 0.5, h * shrink, h * shrink, [{ mirror: 1, spiral: 2, plain: 10 }[cap.kind], seed, 0, 1 - dying], [cap.owner, grow, dying, h], dying * (seed > 0.5 ? 1 : -1))
   }
 
   /* ---------- велосипедист и рассвет ---------- */

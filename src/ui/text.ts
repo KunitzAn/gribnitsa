@@ -26,11 +26,11 @@ export const YOUR_TURN: Record<Phase, string> = {
 }
 
 export const THEIR_TURN: Record<Phase, string> = {
-  dew: 'Соперник растёт',
+  dew: '{кто} растёт',
   whisper: 'Кто-то растёт',
   bloom: 'Оно растёт',
   one: 'Мы растём',
-  dawn: 'Соперник растёт',
+  dawn: '{кто} растёт',
 }
 
 /** Партия начинается в 4:19, раунд длится пять минут леса. */
