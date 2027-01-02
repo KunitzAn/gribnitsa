@@ -17,6 +17,16 @@ export function Hud({ onSettings }: { onSettings: () => void }) {
   const sheet = fieldOf(s).sheet[s.variant]
   const kinds = KINDS.filter((k) => sheet[k] > 0)
 
+  const ready = (k: Kind) => mine && taught(k) && canAffordCap(s, k, ME) && capCells(s, ME).length > 0
+  const picked = (k: Kind) => (mode.t === 'cap' && mode.kind === k) || (mode.t === 'center' && k === 'spiral')
+  /** Чего не хватает, чтобы поднять гриб: видно сразу, без нажатия. */
+  const status = (k: Kind) => {
+    if (!s.sheet[ME][k]) return 'Закончились'
+    if (s.sap[ME] < RULES.capCost) return `Сок: ${s.sap[ME]} из ${RULES.capCost}`
+    if (!capCells(s, ME).length) return 'Дорасти до верха'
+    return picked(k) ? 'Выбери место' : ready(k) ? 'Нажми сюда' : 'Готов расти'
+  }
+
   const pick = (kind: Kind) => {
     if (!mine || !taught(kind)) return
     if (mode.t === 'cap' && mode.kind === kind) return setMode({ t: 'grow' })
@@ -31,6 +41,7 @@ export function Hud({ onSettings }: { onSettings: () => void }) {
     if (!online.live) hint = 'Нет связи, подключаюсь'
     else if (!online.friend && !mine) hint = 'Друг вышел, партия подождёт'
   }
+  if (mode.t === 'grow' && phase !== 'one' && kinds.some(ready)) hint = 'Можно поднять гриб'
   if (mode.t === 'cap') hint = 'Где поднять гриб?'
   if (mode.t === 'center') hint = 'Где закрутить землю?'
   if (mine && phase === 'one' && mode.t === 'grow' && s.actions === 1) hint = 'И ещё одну'
@@ -66,17 +77,17 @@ export function Hud({ onSettings }: { onSettings: () => void }) {
             </div>
             )}
             {goal?.t !== 'read' && (
-            <div className="tools" style={{ gridTemplateColumns: `52px ${kinds.map((k) => `${sheet[k]}fr`).join(' ')}` }}>
+            <div className="tools" style={{ gridTemplateColumns: `52px repeat(${kinds.length}, minmax(0, 1fr))` }}>
               <div className="sap" role="img" aria-label={`Сок: ${s.sap[ME]} из ${RULES.maxSap}`}>
                 <Drop level={s.sap[ME]} max={RULES.maxSap} />
                 <b>{s.sap[ME]}</b>
               </div>
               {kinds.map((k) => (
-                <Sheet
-                  key={k} kind={k} total={sheet[k]} left={s.sheet[ME][k]} onPick={pick}
+                <CapButton
+                  key={k} kind={k} left={s.sheet[ME][k]} onPick={pick} status={status(k)}
                   call={mine && goal?.t === k && mode.t === 'grow'}
-                  ready={mine && taught(k) && canAffordCap(s, k, ME) && capCells(s, ME).length > 0}
-                  picked={(mode.t === 'cap' && mode.kind === k) || (mode.t === 'center' && k === 'spiral')}
+                  ready={ready(k)}
+                  picked={picked(k)}
                 />
               ))}
             </div>
@@ -163,24 +174,22 @@ function Hint({ text, note, wavy }: { text: string; note: { text: string; id: nu
 
 const KIND_NAME: Record<Kind, string> = { plain: 'Поднять гриб', mirror: 'Зеркальник', spiral: 'Спиральник' }
 
-/** Листок с перфорацией: использованный квадратик отрывается. */
-function Sheet({ kind, total, left, ready, call, picked, onPick }: { kind: Kind; total: number; left: number; ready: boolean; call: boolean; picked: boolean; onPick: (k: Kind) => void }) {
+/** Кнопка гриба. Марка с перфорацией отрывается, когда гриб подняли. */
+function CapButton({ kind, left, status, ready, call, picked, onPick }: { kind: Kind; left: number; status: string; ready: boolean; call: boolean; picked: boolean; onPick: (k: Kind) => void }) {
   return (
-    <button className={`sheet ${ready ? 'ready' : ''} ${picked ? 'picked' : ''} ${call ? 'call' : ''}`} disabled={!left} onClick={() => onPick(kind)} aria-pressed={picked} aria-label={`${KIND_NAME[kind]}, осталось ${left}`}>
-      <span className="squares">
-        {Array.from({ length: total }, (_, i) => (
-          <span className="slot" key={i}>
-            <AnimatePresence initial={false}>
-              {i < left && (
-                <motion.span className="square" exit={{ y: -90, x: 26, rotate: 65, opacity: 0, scale: 1.25 }} transition={{ duration: 0.9, ease: [0.3, 0, 0.6, 1] }}>
-                  <Stamp kind={kind} />
-                </motion.span>
-              )}
-            </AnimatePresence>
-          </span>
-        ))}
+    <button className={`cap ${ready ? 'ready' : ''} ${picked ? 'picked' : ''} ${call ? 'call' : ''}`} disabled={!left} onClick={() => onPick(kind)} aria-pressed={picked} aria-label={`${KIND_NAME[kind]}. ${status}. Осталось ${left}`}>
+      <span className="stamp">
+        <AnimatePresence initial={false}>
+          <motion.span key={left} className="square" exit={{ y: -90, x: 26, rotate: 65, opacity: 0, scale: 1.25 }} transition={{ duration: 0.9, ease: [0.3, 0, 0.6, 1] }}>
+            <Stamp kind={kind} />
+          </motion.span>
+        </AnimatePresence>
+        <i>{left}</i>
       </span>
-      <span className="sheet-name">{KIND_NAME[kind]}</span>
+      <span className="cap-text">
+        <b>{KIND_NAME[kind]}</b>
+        <small>{status}</small>
+      </span>
     </button>
   )
 }

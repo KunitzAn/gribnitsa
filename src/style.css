@@ -69,7 +69,7 @@
   .coach header button { width: 44px; height: 44px; font-size: 17px; }
   .coach p { font-size: 16px; line-height: 1.35; padding-right: 10px; }
   .coach .main-btn { min-height: 46px; margin-top: 12px; font-size: 16px; padding: 0 26px; }
-  .sheet.call .squares { animation: call 1.3s ease-in-out infinite; }
+  .cap.call { animation: call 1.3s ease-in-out infinite; }
   @keyframes call { 50% { transform: translateY(-5px) scale(1.05); } }
 
   /* верх */
@@ -125,25 +125,40 @@
   .sap-wave { animation: slosh 3.4s linear infinite; }
   @keyframes slosh { to { transform: translateX(-40px); } }
 
-  .sheet { @apply flex flex-col items-center; gap: 5px; border-radius: 6px; }
-  .squares { display: flex; width: 100%; }
-  .slot { flex: 1; aspect-ratio: 1; position: relative; }
-  .slot + .slot { border-left: 1.5px dotted rgb(255 243 220 / .5); }
+  /* кнопка гриба: всегда похожа на кнопку, а когда гриб можно поднять, становится жёлтой и зовёт */
+  .cap {
+    @apply flex items-center gap-2 text-left;
+    min-height: 66px; padding: 6px 10px 6px 8px; border-radius: 18px;
+    background: #3d2164; border: 2px solid rgb(255 243 220 / .3);
+    transition: transform .15s, background-color .3s, border-color .3s, color .3s;
+  }
+  .cap:active { transform: scale(.97); }
+  .stamp { position: relative; flex: 0 0 44px; height: 44px; }
+  .stamp i {
+    position: absolute; right: -5px; bottom: -4px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px;
+    background: var(--color-ink); color: var(--color-cream); font: 600 13px/20px var(--font-sans); text-align: center;
+  }
+  .cap-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.15; }
+  .cap-text b { font-size: 18px; font-weight: 600; }
+  .cap-text small { font-size: 14px; margin-top: 3px; opacity: .9; }
+  /* две кнопки рядом: места меньше */
+  .tools:has(.cap + .cap) { gap: 8px; }
+  .cap:not(:only-of-type) { gap: 8px; padding: 6px 2px 6px 7px; }
+  .cap:not(:only-of-type) .stamp { flex-basis: 30px; height: 30px; }
+  .cap:not(:only-of-type) b { font-size: 14.5px; }
+  .cap:not(:only-of-type) small { font-size: 13px; }
+  .cap.ready { background: var(--color-honey); border-color: var(--color-cream); color: var(--color-ink); animation: ready 1.8s ease-in-out infinite; }
+  .cap.picked { background: var(--color-cream); border-color: var(--color-honey); color: var(--color-ink); animation: none; }
+  .cap:disabled { opacity: .5; }
+  @keyframes ready { 0%, 100% { box-shadow: 0 0 0 0 rgb(255 207 106 / .55); } 60% { box-shadow: 0 0 0 11px rgb(255 207 106 / 0); } }
   .square {
     position: absolute; inset: 0; display: block; background: var(--color-cream); padding: 9%;
-    opacity: .5; transition: opacity .35s;
     /* зубчики перфорации */
     --r: 2.6px; --s: 8.6px;
     -webkit-mask: radial-gradient(circle var(--r) at 50% 0, #0000 98%, #000) 50% 0 / var(--s) 51% repeat-x, radial-gradient(circle var(--r) at 50% 100%, #0000 98%, #000) 50% 100% / var(--s) 51% repeat-x;
     mask: radial-gradient(circle var(--r) at 50% 0, #0000 98%, #000) 50% 0 / var(--s) 51% repeat-x, radial-gradient(circle var(--r) at 50% 100%, #0000 98%, #000) 50% 100% / var(--s) 51% repeat-x;
   }
   .square svg { width: 100%; height: 100%; display: block; }
-  .sheet.ready .square { opacity: 1; }
-  .sheet { transition: transform .25s; }
-  .sheet.picked { transform: translateY(-7px) rotate(-1.5deg); }
-  .sheet.picked .sheet-name { color: var(--color-honey); }
-  .sheet:disabled { opacity: .5; }
-  .sheet-name { font-size: 13px; text-shadow: 0 1px 6px #0a0418, 0 0 2px #0a0418; }
 
   .result {
     @apply fixed inset-x-0 bottom-0 flex flex-col items-center gap-2 text-center px-6;
@@ -203,5 +218,5 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .hint i, .sap-wave, .sheet.call .squares { animation: none; }
+  .hint i, .sap-wave, .cap.call, .cap.ready { animation: none; }
 }

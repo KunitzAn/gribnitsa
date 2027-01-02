@@ -76,7 +76,7 @@ const ALL: (Lesson & { only?: Variant })[] = [
   {
     only: 'simple',
     title: 'Подними гриб',
-    text: `Сеть доросла до поверхности. Нажми на гриб внизу, потом на клетку в верхнем ряду. Гриб стоит ${RULES.capCost}\u00a0сока и даёт ${RULES.capPoints}\u00a0очка.`,
+    text: `Сеть доросла до поверхности. Нажми кнопку «Поднять гриб» внизу, потом клетку в верхнем ряду. Гриб стоит ${RULES.capCost}\u00a0сока и даёт ${RULES.capPoints}\u00a0очка.`,
     goal: { t: 'plain', cell: at(0, 1) },
     setup: surface,
   },
