@@ -4,6 +4,7 @@ import { canSpiral, capCells, growTargets, newGame, phaseOf, play, type State } 
 import { think } from '../game/brain.ts'
 import { lessonsFor } from '../game/lessons.ts'
 import { ME, randomSeed, read, useGame, write, type Mode } from '../game/store.ts'
+import { lens } from './MiniMap.tsx'
 import { HI, Scene, type Marks } from '../render/scene.ts'
 
 /** В обучении светится только нужная клетка. */
@@ -118,6 +119,7 @@ export function Stage() {
     void Scene.create(el).then((s) => {
       if (dead) return s.destroy()
       scene = s
+      lens.scene = s
       if (import.meta.env.DEV) Object.assign(window, { scene: s, game: useGame })
       const fit = () => {
         const css = getComputedStyle(probe.current!)
@@ -255,6 +257,7 @@ export function Stage() {
       demo++
       off.forEach((f) => f())
       sound?.setOn(false)
+      lens.scene = null
       scene?.destroy()
       el.removeEventListener('pointerdown', down)
       el.removeEventListener('pointermove', move)

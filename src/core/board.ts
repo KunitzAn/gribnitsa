@@ -1,5 +1,5 @@
 /** Размер поля. Выбирается до партии и не меняется, пока она идёт. */
-export const SIZES = ['small', 'medium'] as const
+export const SIZES = ['small', 'medium', 'large'] as const
 export type Size = (typeof SIZES)[number]
 
 export const ROW_H = Math.sqrt(3) / 2
@@ -78,5 +78,5 @@ function makeBoard(cols: number, rows: number) {
 }
 export type Board = ReturnType<typeof makeBoard>
 
-export const BOARDS: Record<Size, Board> = { small: makeBoard(9, 10), medium: makeBoard(13, 12) }
+export const BOARDS: Record<Size, Board> = { small: makeBoard(9, 10), medium: makeBoard(13, 12), large: makeBoard(17, 14) }
 export const boardOf = (s: { size: Size }): Board => BOARDS[s.size]

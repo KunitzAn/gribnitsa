@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { chooseAction } from '../core/ai.ts'
-import type { Size } from '../core/board.ts'
+import { SIZES, type Size } from '../core/board.ts'
 import { rng } from '../core/rng.ts'
 import { growTargets, isLegal, newGame, play, winner, type State, type Variant } from '../core/rules.ts'
 import { fingerprint } from '../render/spores.ts'
@@ -21,7 +21,7 @@ const send = (r: Room, seat: Seat, m: ToServer) => handle(r, seat, m, () => 11)
 
 it('партия глазами второго игрока — та же самая партия', () => {
   for (let seed = 1; seed <= 8; seed++) {
-    let s = newGame(seed, 'magic', seed % 2 ? 'small' : 'medium')
+    let s = newGame(seed, 'magic', SIZES[seed % 3])
     const rand = rng(seed)
     expect(flipState(flipState(s))).toEqual(s)
     expect(fingerprint(flipState(s))).toBe(fingerprint(s))

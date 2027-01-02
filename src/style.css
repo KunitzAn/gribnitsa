@@ -92,6 +92,8 @@
   .score small::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 4px; background: currentColor; border-radius: 0 60% 60% 60%; rotate: 45deg; }
   .p0 b, b.p0 { color: var(--color-pink); }
   .p1 b, b.p1 { color: var(--color-mint); }
+  .mine { @apply flex items-start gap-2; }
+  .mini { flex-shrink: 0; pointer-events: auto; touch-action: none; border-radius: 9px; background: rgb(21 7 37 / .8); box-shadow: 0 0 0 1px rgb(255 243 220 / .25); }
   .clock { @apply flex flex-col items-center; }
   .clock time { font-size: 26px; font-weight: 600; line-height: 1.2; font-variant-numeric: tabular-nums; color: var(--color-honey); }
   .clock span { font-size: 14px; }

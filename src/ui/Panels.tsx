@@ -85,7 +85,7 @@ export function NextGame() {
   return (
     <>
       <Choice label="Грибы" value={o.variant} options={[['simple', 'Простые'], ['magic', 'С силами']]} onPick={(variant) => set({ variant })} />
-      <Choice label="Поле" value={o.size} options={[['small', 'Маленькое'], ['medium', 'Среднее']]} onPick={(size) => set({ size })} />
+      <Choice label="Поле" value={o.size} options={[['small', 'Малое'], ['medium', 'Среднее'], ['large', 'Большое']]} onPick={(size) => set({ size })} />
     </>
   )
 }
@@ -106,12 +106,13 @@ function Choice<T extends string | boolean>({ label, value, options, onPick }: {
 export function Rules({ onClose }: { onClose: () => void }) {
   const { screen, state, settings } = useGame()
   const magic = (screen === 'game' ? state : settings).variant === 'magic'
-  const wide = (screen === 'game' ? state : settings).size !== 'small'
+  const { size } = screen === 'game' ? state : settings
+  const wide = size !== 'small'
   return (
     <Modal title="Как расти" onClose={onClose}>
       <div className="rules">
         <p>Ты розовая грибница. К рассвету нужно поднять больше грибов, чем соперник. За ход одно действие.</p>
-        {wide && <p>Поле шире экрана: двигай его пальцем, щипком меняй масштаб.</p>}
+        {wide && <p>Поле шире экрана: двигай его пальцем, щипком меняй масштаб.{size === 'large' && ' Мини-карта вверху показывает всё поле, нажми на неё, чтобы перейти в другое место.'}</p>}
         <h3>Прорасти</h3>
         <p>Коснись светящейся клетки рядом со своей сетью. Корни деревьев каждый ход дают сок. Дерево поит того, у кого больше его корней, а при равенстве обоих.</p>
         <h3>Перережь</h3>

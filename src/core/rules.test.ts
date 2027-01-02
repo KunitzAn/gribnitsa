@@ -21,7 +21,7 @@ const at = cellRC
 describe('поле', () => {
   it.each(SIZES)('зеркально и связно: %s', (size) => {
     const b = BOARDS[size]
-    expect(b.n).toBe({ small: 85, medium: 150 }[size])
+    expect(b.n).toBe({ small: 85, medium: 150, large: 231 }[size])
     for (let i = 0; i < b.n; i++) {
       expect(b.flip(b.flip(i))).toBe(i)
       expect(b.cells[b.flip(i)].x).toBeCloseTo(b.cols - 1 - b.cells[i].x)
@@ -184,14 +184,14 @@ describe('фазы', () => {
 describe('целые партии', () => {
   it('доходят до рассвета и не ломают правил', () => {
     for (let seed = 1; seed <= 12; seed++) {
-      let s = newGame(seed, seed % 2 ? 'simple' : 'magic', seed % 4 < 2 ? 'small' : 'medium')
+      let s = newGame(seed, seed % 2 ? 'simple' : 'magic', SIZES[seed % 3])
       const rand = rng(seed)
       let guard = 0
       while (!s.over) {
         const a = chooseAction(s, rand, 'sleepy')
         expect(isLegal(s, a)).toBe(true)
         s = play(s, a).state
-        expect(++guard).toBeLessThan(110)
+        expect(++guard).toBeLessThan(140)
         for (const p of [0, 1] as Player[]) {
           expect(s.owner[s.hearts[p]]).toBe(p)
           expect(s.sap[p]).toBeGreaterThanOrEqual(0)

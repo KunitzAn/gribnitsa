@@ -297,6 +297,22 @@ export class Scene {
     if (dx || dy) this.moveTo({ x: this.goal.x + dx, y: this.goal.y + dy, z: this.goal.z })
   }
 
+  /** Что видно на экране, в клетках: слева, справа, сверху, снизу. */
+  view() {
+    const { x, y, z } = this.cam
+    const col = (sx: number) => ((sx - x) / z - this.ox) / this.cell
+    const row = (sy: number) => ((sy - y) / z - this.oy) / this.cell
+    return { x0: col(0), x1: col(this.W), y0: row(this.insets.top), y1: row(this.H - this.insets.bottom) }
+  }
+
+  /** Камера едет к месту на поле, в клетках. */
+  lookAt(x: number, y: number) {
+    this.held = false
+    const { z } = this.cam
+    const mid = (this.insets.top + this.H - this.insets.bottom) / 2
+    this.moveTo({ x: this.W / 2 - (this.ox + x * this.cell) * z, y: mid - (this.oy + y * this.cell) * z, z })
+  }
+
   private sees(p: Pt) {
     const q = this.onScreen(p)
     return q.x > 0 && q.x < this.W

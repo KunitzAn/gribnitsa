@@ -46,6 +46,15 @@ const FIELD: Record<Size, FieldRules> = {
     startSap: { simple: [1, 4], magic: [2, 3] },
     sheet: { simple: { plain: 7, mirror: 0, spiral: 0 }, magic: { plain: 0, mirror: 4, spiral: 3 } },
   },
+  large: {
+    rounds: 40,
+    phaseStart: [0, 10, 20, 32, 34],
+    heart: [10, 3],
+    roots: [[3, 2], [4, 3], [8, 3]],
+    step: 4,
+    startSap: { simple: [1, 5], magic: [2, 3] },
+    sheet: { simple: { plain: 9, mirror: 0, spiral: 0 }, magic: { plain: 0, mirror: 6, spiral: 3 } },
+  },
 }
 
 /** Числа баланса. Подобраны прогоном `npm run balance`. */

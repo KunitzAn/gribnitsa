@@ -4,6 +4,7 @@ import { KINDS, RULES, canAffordCap, capCells, fieldOf, phaseOf, points, roundOf
 import { lessonsFor } from '../game/lessons.ts'
 import { ME, useGame } from '../game/store.ts'
 import { Drop, Stamp } from './art.tsx'
+import { MiniMap } from './MiniMap.tsx'
 import { PHASE_LINE, PHASE_NAME, THEIR_TURN, YOUR_TURN, clock } from './text.ts'
 
 export function Hud({ onSettings }: { onSettings: () => void }) {
@@ -49,7 +50,10 @@ export function Hud({ onSettings }: { onSettings: () => void }) {
   return (
     <>
       <header className="top">
-        <Score who={0} label="Ты" value={points(s, 0)} active={mine} />
+        <div className="mine">
+          <Score who={0} label="Ты" value={points(s, 0)} active={mine} />
+          {s.size === 'large' && !result && <MiniMap />}
+        </div>
         <div className="clock">
           <time>{clock(roundOf(s))}</time>
           <span>{PHASE_NAME[phase]}</span>

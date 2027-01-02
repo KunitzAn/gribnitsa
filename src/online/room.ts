@@ -51,11 +51,14 @@ function deal(r: Room, seed: number) {
 /** Комната пережила обновление правил: счёт остаётся, партия начинается заново. */
 export function upgrade(r: Room, seed: number): Room {
   if (r.v === PROTOCOL) return r
+  // До выбора поля все играли на маленьком
   if (r.v === 1) {
-    // До выбора поля все играли на маленьком, правила те же: партия продолжается
-    r.v = 2
     r.size = 'small'
     if (r.game) r.game.size = 'small'
+  }
+  // С тех пор добавлялись только размеры поля, правила те же: партия продолжается
+  if (r.v === 1 || r.v === 2) {
+    r.v = PROTOCOL
     return r
   }
   r.v = PROTOCOL

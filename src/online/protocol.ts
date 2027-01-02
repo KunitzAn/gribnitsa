@@ -1,7 +1,7 @@
 import type { Action, GameEvent, Player, State } from '../core/rules.ts'
 
 /** Меняется вместе с правилами: старая вкладка не должна играть по другим правилам с новым сервером. */
-export const PROTOCOL = 2
+export const PROTOCOL = 3
 
 /** Место в комнате: 0 — кто создал, 1 — кто пришёл. Не меняется от партии к партии. */
 export type Seat = 0 | 1
