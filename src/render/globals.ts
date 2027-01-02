@@ -20,6 +20,8 @@ export function makeGlobals() {
     uCell: f(40),
     uDt: f(1 / 60),
     uCenter: v(2),
+    uCam: { value: new Float32Array([0, 0, 1]), type: 'vec3<f32>' as const },
+    uWas: { value: new Float32Array([0, 0, 1]), type: 'vec3<f32>' as const },
     uBike: v(4),
     uSkyA: v(3),
     uSkyB: v(3),

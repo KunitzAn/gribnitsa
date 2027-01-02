@@ -1,5 +1,5 @@
 import * as Tone from 'tone'
-import { CELLS } from '../core/board.ts'
+import { boardOf, type Size } from '../core/board.ts'
 import type { GameEvent, Phase } from '../core/rules.ts'
 
 /** Аккорд и окраска каждой фазы. Всё в одной пентатонике, поэтому любые ноты дружат. */
@@ -84,13 +84,13 @@ class Sound {
     this.pluck.triggerAttackRelease(Tone.Frequency(n).transpose(up).toFrequency(), 0.25, Tone.now() + delay, velocity)
   }
 
-  play(events: GameEvent[]) {
+  play(events: GameEvent[], size: Size) {
     if (!this.on) return
     const { scale } = HARMONY[this.phase]
     for (const e of events) {
       if (e.t === 'grow') {
         // Высота ноты — как высоко выросла нить, соперник звучит на октаву ниже
-        const k = Math.max(0, 10 - CELLS[e.to].row) / 2
+        const k = Math.max(0, 10 - boardOf({ size }).cells[e.to].row) / 2
         const n = scale[Math.floor(k) % scale.length]
         const oct = e.player ? -12 : 0
         this.note(n, 0.55, oct)

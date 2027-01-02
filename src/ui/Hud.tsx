@@ -1,6 +1,6 @@
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useState } from 'react'
-import { KINDS, RULES, canAffordCap, capCells, phaseOf, points, roundOf, winner, type Kind } from '../core/rules.ts'
+import { KINDS, RULES, canAffordCap, capCells, fieldOf, phaseOf, points, roundOf, winner, type Kind } from '../core/rules.ts'
 import { lessonsFor } from '../game/lessons.ts'
 import { ME, useGame } from '../game/store.ts'
 import { Drop, Stamp } from './art.tsx'
@@ -14,7 +14,7 @@ export function Hud({ onSettings }: { onSettings: () => void }) {
   const taught = (kind: Kind) => !goal || goal.t === kind
   const phase = phaseOf(s)
   const mine = s.turn === ME && !s.over
-  const sheet = RULES.sheet[s.variant]
+  const sheet = fieldOf(s).sheet[s.variant]
   const kinds = KINDS.filter((k) => sheet[k] > 0)
 
   const pick = (kind: Kind) => {

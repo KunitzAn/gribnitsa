@@ -1,7 +1,9 @@
 import { expect, it } from 'vitest'
-import { cellRC as at } from '../core/board.ts'
+import { BOARDS } from '../core/board.ts'
 import { growTargets, isLegal, phaseOf, play, points, type Action } from '../core/rules.ts'
 import { fits, lessonField, lessonsFor, prepare } from './lessons.ts'
+
+const at = BOARDS.small.rc
 
 it('обучение проходится целиком, и на поле происходит то, что обещает текст', () => {
   let s = lessonField('magic')

@@ -1,3 +1,4 @@
+import type { Size } from '../core/board.ts'
 import type { Action, Variant } from '../core/rules.ts'
 import { PROTOCOL, type Snapshot, type ToClient, type ToServer } from '../online/protocol.ts'
 
@@ -42,8 +43,8 @@ async function post<T>(path: string, body: unknown): Promise<T | Trouble> {
   }
 }
 
-export async function createRoom(variant: Variant) {
-  const r = await post<{ code: string; token: string }>('/api/rooms', { variant })
+export async function createRoom(variant: Variant, size: Size) {
+  const r = await post<{ code: string; token: string }>('/api/rooms', { variant, size })
   if (typeof r !== 'string') remember(r.code, r.token)
   return r
 }

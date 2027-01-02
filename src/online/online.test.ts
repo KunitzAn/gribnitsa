@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { chooseAction } from '../core/ai.ts'
+import type { Size } from '../core/board.ts'
 import { rng } from '../core/rng.ts'
 import { growTargets, isLegal, newGame, play, winner, type State, type Variant } from '../core/rules.ts'
 import { fingerprint } from '../render/spores.ts'
@@ -7,8 +8,8 @@ import { playerOf, type Seat, type ToServer } from './protocol.ts'
 import { cleanAction, handle, join, openRoom, snapshot, upgrade, type Room } from './room.ts'
 import { flipAction, flipEvent, flipState } from './view.ts'
 
-const ready = (variant: Variant = 'magic') => {
-  const r = openRoom('1943', 'A', variant)
+const ready = (variant: Variant = 'magic', size: Size = 'small') => {
+  const r = openRoom('1943', 'A', variant, size)
   expect(join(r, null, 'B', 7)).toEqual({ token: 'B', joined: true })
   return r
 }
@@ -20,22 +21,22 @@ const send = (r: Room, seat: Seat, m: ToServer) => handle(r, seat, m, () => 11)
 
 it('партия глазами второго игрока — та же самая партия', () => {
   for (let seed = 1; seed <= 8; seed++) {
-    let s = newGame(seed)
+    let s = newGame(seed, 'magic', seed % 2 ? 'small' : 'medium')
     const rand = rng(seed)
     expect(flipState(flipState(s))).toEqual(s)
     expect(fingerprint(flipState(s))).toBe(fingerprint(s))
     while (!s.over) {
       const a = chooseAction(s, rand, 'sleepy')
       const seen = flipState(s)
-      expect(flipAction(flipAction(a))).toEqual(a)
-      expect(isLegal(seen, flipAction(a))).toBe(true)
+      expect(flipAction(flipAction(a, s), s)).toEqual(a)
+      expect(isLegal(seen, flipAction(a, s))).toBe(true)
       const r = play(s, a)
-      const v = play(seen, flipAction(a))
+      const v = play(seen, flipAction(a, s))
       // Порядок пар в спирали и погасших клеток в событии не важен
       const same = (x: State) => ({ ...x, links: x.links.map(([a, b]) => `${Math.min(a, b)}-${Math.max(a, b)}`).sort() })
       expect(same(v.state)).toEqual(same(flipState(r.state)))
       const plain = (ev: typeof r.events) => ev.map((e) => (e.t === 'die' ? { ...e, cells: [...e.cells].sort() } : e)).sort((x, y) => JSON.stringify(x).localeCompare(JSON.stringify(y)))
-      expect(plain(v.events)).toEqual(plain(r.events.map(flipEvent)))
+      expect(plain(v.events)).toEqual(plain(r.events.map((e) => flipEvent(e, seen))))
       s = r.state
     }
   }
@@ -50,12 +51,12 @@ describe('комната', () => {
     expect(join(r, 'B', 'C', 1)).toEqual({ token: 'B', joined: false })
   })
 
-  it('простая комната остаётся простой и в следующих партиях', () => {
-    const r = ready('simple')
-    expect(r.game!.variant).toBe('simple')
+  it('грибы и поле не меняются и в следующих партиях', () => {
+    const r = ready('simple', 'medium')
+    expect([r.game!.variant, r.game!.size]).toEqual(['simple', 'medium'])
     send(r, 0, { t: 'again', round: 0 })
     send(r, 1, { t: 'again', round: 0 })
-    expect([r.round, r.game!.variant]).toEqual([1, 'simple'])
+    expect([r.round, r.game!.variant, r.game!.size]).toEqual([1, 'simple', 'medium'])
   })
 
   it('ходит только тот, чья очередь, повтор хода не считается', () => {
@@ -122,5 +123,13 @@ describe('комната', () => {
     r.wins = [2, 1]
     upgrade(r, 5)
     expect([r.round, r.rev, r.wins]).toEqual([1, 0, [2, 1]])
+  })
+
+  it('партия, начатая до выбора поля, продолжается на маленьком', () => {
+    const r = ready()
+    send(r, 0, { t: 'act', round: 0, rev: 0, action: grow(r) })
+    const old = JSON.parse(JSON.stringify({ ...r, v: 1, size: undefined, game: { ...r.game, size: undefined } })) as Room
+    expect(upgrade(old, 5)).toEqual(r)
+    expect(send(old, 1, { t: 'act', round: 0, rev: 1, action: grow(old) })).toBe('ok')
   })
 })

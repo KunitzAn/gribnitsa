@@ -1,4 +1,5 @@
 import { DurableObject } from 'cloudflare:workers'
+import type { Size } from '../src/core/board.ts'
 import type { Variant } from '../src/core/rules.ts'
 import { PROTOCOL, isCode, type Seat, type ToClient, type ToServer } from '../src/online/protocol.ts'
 import { handle, join, lifetime, openRoom, seatOf, snapshot, upgrade, type Room as Data } from '../src/online/room.ts'
@@ -21,11 +22,12 @@ export default {
     if (req.headers.get('sec-fetch-site') === 'cross-site') return new Response('Нельзя', { status: 403 })
 
     if (!code && req.method === 'POST') {
-      const body = await req.json<{ variant?: unknown } | null>().catch(() => null)
+      const body = await req.json<{ variant?: unknown; size?: unknown } | null>().catch(() => null)
       const variant = body?.variant === 'magic' ? 'magic' : 'simple'
+      const size = body?.size === 'medium' ? 'medium' : 'small'
       for (let i = 0; i < 20; i++) {
         const c = i ? String(random() % 10000).padStart(4, '0') : FIRST
-        const token = await env.ROOMS.getByName(c).open(c, variant)
+        const token = await env.ROOMS.getByName(c).open(c, variant, size)
         if (token) return Response.json({ code: c, token })
       }
       return new Response('Все комнаты заняты', { status: 503 })
@@ -63,10 +65,10 @@ export class Room extends DurableObject<Env> {
   }
 
   /** Занять код. null — в нём уже кто-то есть. */
-  async open(code: string, variant: Variant): Promise<string | null> {
+  async open(code: string, variant: Variant, size: Size): Promise<string | null> {
     if (this.room) return null
     const token = crypto.randomUUID()
-    this.room = openRoom(code, token, variant)
+    this.room = openRoom(code, token, variant, size)
     await this.save()
     return token
   }

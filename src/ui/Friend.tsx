@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { lastRoom, type Trouble } from '../game/link.ts'
 import { useGame } from '../game/store.ts'
 import { isCode } from '../online/protocol.ts'
-import { Caps, Modal } from './Panels.tsx'
+import { Modal, NextGame } from './Panels.tsx'
 
 export const TROUBLE: Record<Trouble, string> = {
   none: 'Такой комнаты нет. Проверь код.',
@@ -64,7 +64,7 @@ export function Friend({ invite, onClose }: { invite: string | null; onClose: ()
   return (
     <Modal title="С другом" onClose={onClose} foot={null}>
       {back && <button className="main-btn" disabled={busy} onClick={() => run(() => join(back))}>Вернуться в {back}</button>}
-      <Caps />
+      <NextGame />
       <button className={back ? 'ghost-btn tall' : 'main-btn'} disabled={busy} onClick={() => run(host)}>Создать игру</button>
       <form className="enter" onSubmit={submit}>
         <label htmlFor="room-code">Или введи код друга</label>

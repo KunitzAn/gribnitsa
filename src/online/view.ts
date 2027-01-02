@@ -1,4 +1,4 @@
-import { N, flip } from '../core/board.ts'
+import { boardOf } from '../core/board.ts'
 import type { Action, Cap, GameEvent, Player, State } from '../core/rules.ts'
 
 /**
@@ -6,13 +6,19 @@ import type { Action, Cap, GameEvent, Player, State } from '../core/rules.ts'
  * показываем ту же партию, отражённую слева направо и с переставленными сторонами.
  * Двойное отражение возвращает исходное.
  */
-const cell = (i: number) => (i < 0 ? i : flip(i))
 const who = <T extends number>(p: T): T => (p < 0 ? p : 1 - p) as T
 const swap = <T>([a, b]: [T, T]): [T, T] => [b, a]
-const cells = <T>(a: T[], f: (x: T) => T = (x) => x): T[] => Array.from({ length: N }, (_, i) => f(a[flip(i)]))
-const cap = (c: Cap): Cap => ({ ...c, cell: cell(c.cell), owner: who(c.owner) })
+type Sized = Pick<State, 'size'>
+const mirror = (s: Sized) => {
+  const { flip } = boardOf(s)
+  const cell = (i: number) => (i < 0 ? i : flip(i))
+  const cap = (c: Cap): Cap => ({ ...c, cell: cell(c.cell), owner: who(c.owner) })
+  return { cell, cap }
+}
 
 export function flipState(s: State): State {
+  const { cell, cap } = mirror(s)
+  const cells = <T>(a: T[], f: (x: T) => T = (x) => x): T[] => a.map((_, i) => f(a[cell(i)]))
   return {
     ...s,
     trees: s.trees.map((t) => ({ cells: t.cells.map(cell) })),
@@ -31,13 +37,15 @@ export function flipState(s: State): State {
   }
 }
 
-export function flipAction(a: Action): Action {
+export function flipAction(a: Action, s: Sized): Action {
+  const { cell } = mirror(s)
   if (a.t === 'grow') return { t: 'grow', from: cell(a.from), to: cell(a.to) }
   if (a.t === 'raise') return { ...a, cell: cell(a.cell), ...(a.center === undefined ? {} : { center: cell(a.center) }) }
   return a
 }
 
-export function flipEvent(e: GameEvent): GameEvent {
+export function flipEvent(e: GameEvent, s: Sized): GameEvent {
+  const { cell, cap } = mirror(s)
   switch (e.t) {
     case 'grow':
     case 'cut':
@@ -59,5 +67,5 @@ export function flipEvent(e: GameEvent): GameEvent {
 
 /** Партия глазами игрока `p`. */
 export const viewState = (s: State, p: Player) => (p ? flipState(s) : s)
-export const viewAction = (a: Action, p: Player) => (p ? flipAction(a) : a)
-export const viewEvents = (ev: GameEvent[], p: Player) => (p ? ev.map(flipEvent) : ev)
+export const viewAction = (a: Action, p: Player, s: Sized) => (p ? flipAction(a, s) : a)
+export const viewEvents = (ev: GameEvent[], p: Player, s: Sized) => (p ? ev.map((e) => flipEvent(e, s)) : ev)

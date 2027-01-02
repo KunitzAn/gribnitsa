@@ -19,6 +19,8 @@ uniform float uHorizon;
 uniform float uCell;
 uniform float uDt;
 uniform vec2 uCenter;     // середина поля
+uniform vec3 uCam;        // камера: сдвиг и масштаб
+uniform vec3 uWas;        // где точка экрана была в прошлом кадре
 uniform vec4 uBike;       // x, y, сила, направление
 uniform vec3 uSkyA;
 uniform vec3 uSkyB;
@@ -91,7 +93,8 @@ float hill(float x, float seed, float h) {
 vec3 sky(vec2 p) {
   float h = max(uHorizon, 1.0);
   float y = p.y / h;
-  float x = (p.x - uRes.x * 0.5) / 390.0;
+  // Дальнее сдвигается меньше ближнего
+  float x = (p.x - uCam.x * 0.15 - uRes.x * 0.5) / 390.0;
   // Ленты с афиш: чем сильнее трип, тем они контрастнее и быстрее текут
   vec2 q = vec2(x * 2.2, y * 1.5);
   float w = fbm(q + vec2(uTime * 0.05, -uTime * 0.03));
@@ -122,7 +125,7 @@ vec3 sky(vec2 p) {
   col += (acid(wob * 0.16 - uTime * 0.03) - 0.35) * rings * step(1.0, wob) * exp(-(wob - 1.0) * 0.42) * uTrip * 0.55;
 
   // Звёзды
-  vec2 sg = p / 21.0;
+  vec2 sg = (p - vec2(uCam.x * 0.06, 0.0)) / 21.0;
   vec2 id = floor(sg);
   float n = hash(id);
   vec2 o = fract(sg) - 0.5 - (vec2(hash(id + 7.0), hash(id + 13.0)) - 0.5) * 0.7;
@@ -132,8 +135,8 @@ vec3 sky(vec2 p) {
   col = mix(col, acid(w2 * 1.4 + y * 1.5 - uTime * 0.12), bike * 0.75);
 
   // Холмы
-  float far = h - 6.0 - hill(p.x + 40.0, 2.0, h * 0.3);
-  float near = h - 2.0 - hill(p.x, 9.0, h * 0.13);
+  float far = h - 6.0 - hill(p.x - uCam.x * 0.35 + 40.0, 2.0, h * 0.3);
+  float near = h - 2.0 - hill(p.x - uCam.x * 0.7, 9.0, h * 0.13);
   float mist = smoothstep(far - 1.0, far + 1.0, p.y);
   col = mix(col, mix(uSkyB * 0.42, uSkyC * 0.55, smoothstep(far, h, p.y)), mist);
   col = mix(col, uSkyA * 0.35, smoothstep(near - 1.0, near + 1.0, p.y));
@@ -142,7 +145,7 @@ vec3 sky(vec2 p) {
 
 /** Лес сверху: мох и кроны вместо неба */
 vec3 moss(vec2 p) {
-  vec2 q = p / 46.0;
+  vec2 q = (p - uCam.xy) / uCam.z / 46.0;
   float n = fbm(q + fbm(q * 1.7 + uTime * 0.02) * (1.0 + uTrip));
   vec3 col = mix(uGroundA, mix(uSkyB, vec3(0.05, 0.42, 0.26), 0.6) * 1.05, smoothstep(0.2, 0.8, n));
   float line = abs(sin(n * 22.0 - uTime * 0.2));
@@ -167,7 +170,8 @@ vec3 fractal(vec2 p) {
 
 vec3 ground(vec2 p) {
   float depth = (p.y - uHorizon) / max(uRes.y - uHorizon, 1.0);
-  vec2 q = p / 95.0;
+  vec2 w = (p - uCam.xy) / uCam.z;
+  vec2 q = w / 95.0;
   float breathe = sin(uTime * 0.55) * 0.5 + 0.5;
   float n = fbm(q + vec2(0.0, uTime * 0.012) + (0.7 + uTrip * 1.6) * fbm(q * 1.4 - uTime * 0.02));
   vec3 col = mix(uGroundA, uGroundB, smoothstep(0.25, 0.8, n + 0.12 * breathe * uTrip));
@@ -175,7 +179,7 @@ vec3 ground(vec2 p) {
   float strata = depth * 9.0 + n * (4.0 + 5.0 * uTrip);
   float l = abs(fract(strata) - 0.5);
   col += mix(uSkyB, uSkyC, n) * smoothstep(0.085, 0.0, l) * (0.06 + 0.3 * uTrip);
-  float speck = hash(floor(p / 3.0));
+  float speck = hash(floor(w / 3.0));
   col += step(0.994, speck) * 0.1 * uSkyC;
   if (uBloom > 0.01) col += fractal(p) * uBloom * (1.5 + 0.5 * uAudio);
   col *= 1.0 - (0.45 - 0.25 * uBloom) * depth;
@@ -196,7 +200,7 @@ void main() {
     float k = smoothstep(1.0, 0.0, r);
     p = s.xy + rot(s.w * k * k * s.z * (4.2 + 0.5 * sin(uTime * 0.4))) * d;
   }
-  float lip = uHorizon + (noise(vec2(p.x * 0.05, 1.0)) - 0.5) * 7.0;
+  float lip = uHorizon + (noise(vec2((p.x - uCam.x) / uCam.z * 0.05, 1.0)) - 0.5) * 7.0;
   float g = smoothstep(lip - 1.0, lip + 1.0, p.y);
   vec3 above = uTop < 0.999 ? sky(p) : vec3(0);
   if (uTop > 0.001) above = mix(above, moss(p), uTop);
@@ -219,7 +223,7 @@ void main() {
   float n = noise(vP / 70.0 + uTime * 0.13) * 6.28318 * 2.0;
   vec2 drift = vec2(cos(n), sin(n)) * (0.15 + 1.05 * uTrip);
   drift.y -= 0.12 + 0.35 * uTrip;
-  vec2 q = vP - drift * f;
+  vec2 q = vP * uWas.z + uWas.xy - drift * f;
   q -= d * (0.0035 * uBloom + 0.0035 * uMerge) * f;
   q = uCenter + rot(0.0035 * uBloom * f) * (q - uCenter);
   vec2 px = 1.6 / uRes;

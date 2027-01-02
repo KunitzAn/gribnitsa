@@ -64,8 +64,8 @@ export function Settings({ onClose, onRules }: { onClose: () => void; onRules: (
       <Choice label="Звук" value={o.sound} options={[[true, 'Есть'], [false, 'Нет']]} onPick={(sound) => set({ sound })} />
       <Choice label="Вид" value={o.top} options={[[false, 'В разрезе'], [true, 'Сверху']]} onPick={(top) => set({ top })} />
       {!online && <Choice label="Соперник" value={o.level} options={[['sleepy', 'Сонный'], ['awake', 'Бодрый']]} onPick={(level) => set({ level })} />}
-      {!online && <Caps />}
-      {!online && screen === 'game' && <p className="aside">Грибы поменяются в новой партии.</p>}
+      {!online && <NextGame />}
+      {!online && screen === 'game' && <p className="aside">Грибы и поле поменяются в новой партии.</p>}
       <div className="row">
         <button className="ghost-btn" onClick={onRules}>Правила</button>
         {screen === 'game' && (
@@ -79,10 +79,15 @@ export function Settings({ onClose, onRules }: { onClose: () => void; onRules: (
   )
 }
 
-/** Простые грибы или с силами: и в настройках, и перед игрой с другом. */
-export function Caps() {
+/** Какой будет новая партия: и в настройках, и перед игрой с другом. */
+export function NextGame() {
   const { settings: o, set } = useGame()
-  return <Choice label="Грибы" value={o.variant} options={[['simple', 'Простые'], ['magic', 'С силами']]} onPick={(variant) => set({ variant })} />
+  return (
+    <>
+      <Choice label="Грибы" value={o.variant} options={[['simple', 'Простые'], ['magic', 'С силами']]} onPick={(variant) => set({ variant })} />
+      <Choice label="Поле" value={o.size} options={[['small', 'Маленькое'], ['medium', 'Среднее']]} onPick={(size) => set({ size })} />
+    </>
+  )
 }
 
 function Choice<T extends string | boolean>({ label, value, options, onPick }: { label: string; value: T; options: [T, string][]; onPick: (v: T) => void }) {
@@ -100,11 +105,13 @@ function Choice<T extends string | boolean>({ label, value, options, onPick }: {
 
 export function Rules({ onClose }: { onClose: () => void }) {
   const { screen, state, settings } = useGame()
-  const magic = (screen === 'game' ? state.variant : settings.variant) === 'magic'
+  const magic = (screen === 'game' ? state : settings).variant === 'magic'
+  const wide = (screen === 'game' ? state : settings).size !== 'small'
   return (
     <Modal title="Как расти" onClose={onClose}>
       <div className="rules">
         <p>Ты розовая грибница. К рассвету нужно поднять больше грибов, чем соперник. За ход одно действие.</p>
+        {wide && <p>Поле шире экрана: двигай его пальцем, щипком меняй масштаб.</p>}
         <h3>Прорасти</h3>
         <p>Коснись светящейся клетки рядом со своей сетью. Корни деревьев каждый ход дают сок. Дерево поит того, у кого больше его корней, а при равенстве обоих.</p>
         <h3>Перережь</h3>

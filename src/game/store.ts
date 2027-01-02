@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import type { Level } from '../core/ai.ts'
+import type { Size } from '../core/board.ts'
 import {
   KINDS, RULES, canAffordCap, canSpiral, capCells, growTargets, isLegal, newGame, phaseOf, play,
   type Action, type GameEvent, type Kind, type Phase, type Player, type State, type Variant,
@@ -21,6 +22,8 @@ export interface Settings {
   level: Level
   /** простые грибы или с силами, действует с новой партии */
   variant: Variant
+  /** размер поля, тоже с новой партии */
+  size: Size
 }
 
 /** Игра с другом. null — играем с компьютером. */
@@ -83,14 +86,14 @@ interface Store {
 const SAVE = 'gribnitsa:game'
 const PREFS = 'gribnitsa:settings'
 
-function read<T>(key: string): T | null {
+export function read<T>(key: string): T | null {
   try {
     return JSON.parse(localStorage.getItem(key) ?? 'null') as T | null
   } catch {
     return null
   }
 }
-function write(key: string, value: unknown) {
+export function write(key: string, value: unknown) {
   try {
     if (value === null) localStorage.removeItem(key)
     else localStorage.setItem(key, JSON.stringify(value))
@@ -109,11 +112,12 @@ const load = () => {
     s.state.variant = 'magic'
     for (const sheet of s.state.sheet) sheet.plain = 0
   }
+  s.state.size ??= 'small'
   return s.state
 }
 
 const calm = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches
-const defaults: Settings = { fx: calm ? 0.25 : 0.85, sound: true, top: false, level: 'awake', variant: 'simple' }
+const defaults: Settings = { fx: calm ? 0.25 : 0.85, sound: true, top: false, level: 'awake', variant: 'simple', size: 'small' }
 export const randomSeed = () => Math.floor(Math.random() * 2 ** 31)
 
 let session = 0
@@ -134,7 +138,7 @@ export const useGame = create<Store>()((set, get) => {
     const { state, events } = play(get().state, a)
     if (get().online) {
       // Показываем свой ход сразу, сервер подтвердит его следом
-      link?.act(round, rev, viewAction(a, side))
+      link?.act(round, rev, viewAction(a, side, state))
       rev++
     } else {
       write(SAVE, state.over ? null : { v: VERSION, state })
@@ -190,6 +194,8 @@ export const useGame = create<Store>()((set, get) => {
   let rev = 0
   let side: Player = 0
 
+  const deal = () => newGame(randomSeed(), get().settings.variant, get().settings.size)
+
   function hangUp() {
     link?.close()
     link = null
@@ -235,7 +241,7 @@ export const useGame = create<Store>()((set, get) => {
     const state = viewState(r.game, side)
     // Партия подождёт, пока открыто обучение
     if (get().lesson !== null) set({ parked: state })
-    else if (next) land(state, viewEvents(r.last, side))
+    else if (next) land(state, viewEvents(r.last, side, state))
     else begin(state)
   }
 
@@ -273,7 +279,7 @@ export const useGame = create<Store>()((set, get) => {
 
     host: async () => {
       set({ trouble: null })
-      const r = await createRoom(get().settings.variant)
+      const r = await createRoom(get().settings.variant, get().settings.size)
       if (typeof r === 'string') return r
       connect(r.code, r.token)
       return null
@@ -309,17 +315,17 @@ export const useGame = create<Store>()((set, get) => {
     leaveLesson: (go) => {
       const { parked, menu } = get()
       if (parked) begin(parked)
-      else if (go) begin(newGame(randomSeed(), get().settings.variant))
+      else if (go) begin(deal())
       else menu()
     },
 
     start: () => {
       hangUp()
-      begin(newGame(randomSeed(), get().settings.variant))
+      begin(deal())
     },
     resume: () => {
       hangUp()
-      begin(load() ?? newGame(randomSeed(), get().settings.variant))
+      begin(load() ?? deal())
     },
     menu: () => {
       session++

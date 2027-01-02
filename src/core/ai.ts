@@ -1,7 +1,7 @@
-import { CELLS, N } from './board.ts'
+import { boardOf } from './board.ts'
 import type { Rng } from './rng.ts'
 import {
-  RULES, applyTo, canAffordCap, canSpiral, capCells, clone, depths, growTargets, isOne, neighbors, netSize,
+  RULES, applyTo, canAffordCap, canSpiral, capCells, clone, depths, fieldOf, growTargets, isOne, neighbors, netSize,
   other, points, roundOf, treeFeeds, type Action, type Player, type State,
 } from './rules.ts'
 
@@ -9,6 +9,7 @@ export type Level = 'sleepy' | 'awake'
 
 /** За сколько ростков игрок доберётся до каждой клетки. */
 function reach(s: State, p: Player): number[] {
+  const N = s.owner.length
   const d = Array<number>(N).fill(99)
   const buckets: number[][] = [[]]
   for (let i = 0; i < N; i++) {
@@ -38,6 +39,7 @@ function reach(s: State, p: Player): number[] {
 /** Сколько игрок потеряет, если соперник перережет самое слабое место. */
 function worstLoss(s: State, p: Player): number {
   const e = other(p)
+  const N = s.owner.length
   let worst = 0
   for (let i = 0; i < N; i++) {
     if (s.owner[i] !== p || i === s.hearts[p]) continue
@@ -54,7 +56,7 @@ function worstLoss(s: State, p: Player): number {
 }
 
 function side(s: State, p: Player): number {
-  const left = RULES.rounds - roundOf(s)
+  const left = fieldOf(s).rounds - roundOf(s)
   const d = reach(s, p)
   let v = points(s, p) * 4 + netSize(s, p) * 0.25
   v += Math.min(s.sap[p], RULES.capCost + 2) * 0.7 * Math.min(1, left / 3)
@@ -68,7 +70,7 @@ function side(s: State, p: Player): number {
   }
   // Место для грибов у поверхности
   let top = 99
-  for (let i = 0; i < N && CELLS[i].row === 0; i++) top = Math.min(top, d[i])
+  for (let i = 0; i < boardOf(s).cols; i++) top = Math.min(top, d[i])
   v += 5 - Math.min(top, 7) * 0.7
   v += Math.min(2, capCells(s, p).length) * 1.4
   return v
@@ -98,7 +100,7 @@ function candidates(s: State, rand: Rng): Action[] {
     if (canAffordCap(s, 'mirror')) for (const cell of spots) out.push({ t: 'raise', kind: 'mirror', cell })
     if (canAffordCap(s, 'spiral')) {
       const centers: number[] = []
-      for (let i = 0; i < N; i++) if (canSpiral(s, i)) centers.push(i)
+      for (let i = 0; i < s.owner.length; i++) if (canSpiral(s, i)) centers.push(i)
       for (let k = 0; k < 14 && centers.length; k++) {
         const center = centers.splice(Math.floor(rand() * centers.length), 1)[0]
         out.push({ t: 'raise', kind: 'spiral', cell: spots[Math.floor(rand() * spots.length)], center })

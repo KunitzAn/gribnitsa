@@ -1,5 +1,5 @@
 import { Container, Geometry, GlProgram, Mesh, RenderTexture, Shader, WebGLRenderer, type Texture } from 'pixi.js'
-import { CELLS, COLS, N, NEIGHBORS, ROWS, ROW_H, spiralLinks } from '../core/board.ts'
+import { BOARDS, ROW_H, boardOf, type Board } from '../core/board.ts'
 import { rng } from '../core/rng.ts'
 import { depths, isOne, neighbors, phaseIndex, phaseOf, treeFeeds, type Cap, type GameEvent, type Phase, type Player, type State } from '../core/rules.ts'
 import { Bike } from './bike.ts'
@@ -46,6 +46,10 @@ interface Fx {
   cap?: Cap
 }
 
+interface Cam extends Pt {
+  z: number
+}
+
 const SOFT = 0.5 // шлейфы и так размыты, им хватает половины
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t
@@ -88,7 +92,8 @@ export class Scene {
 
   private state: State | null = null
   private edges = new Map<string, Edge>()
-  private changed = new Float32Array(N).fill(-10)
+  private board: Board = BOARDS.small
+  private changed = new Float32Array(this.board.n).fill(-10)
   private fx: Fx[] = []
   private marks: Marks = { hi: new Map(), ghost: null, who: 0 }
   private treesHeld = ''
@@ -101,6 +106,15 @@ export class Scene {
   H = 0
   private insets: Insets = { top: 0, bottom: 0 }
   private cell = 40
+  /** Линия земли, в координатах поля */
+  private horizon = 0
+  /** Камера: точка поля p видна на экране в p * z + (x, y). Маленькое поле видно целиком, камера стоит. */
+  private cam: Cam = { x: 0, y: 0, z: 1 }
+  /** Куда камера плывёт */
+  private goal: Cam = { x: 0, y: 0, z: 1 }
+  private held = false
+  private zMin = 1
+  private zMax = 1
   private ox = 0
   private oy = 0
   time = 0
@@ -186,36 +200,133 @@ export class Scene {
   }
 
   private measure() {
-    const { W, H, insets } = this
-    const rows = (ROWS - 1) * ROW_H + 1.15
+    const { W, H, insets, board } = this
+    const rows = (board.rows - 1) * ROW_H + 1.15
     const room = H - insets.top - insets.bottom
     const sky = Math.max(92, room * 0.2)
-    this.cell = Math.min((W - 14) / COLS, (room - sky) / rows, 74)
-    this.ox = W / 2 - 4 * this.cell
+    const tall = Math.min((room - sky) / rows, 74)
+    const fit = Math.min((W - 14) / board.cols, tall)
+    // На телефоне широкое поле целиком вышло бы слишком мелким для пальца: берём клетку как на маленьком и двигаем камеру.
+    // По высоте поле помещается вместе с грибами, под часы они не заходят
+    const handy = Math.min((W - 14) / BOARDS.small.cols, room / (rows + 1.75), 74)
+    // Мешает только высота — значит, в ширину всё видно и двигать нечего
+    this.cell = board === BOARDS.small || fit === tall ? fit : Math.max(fit, handy)
+    this.zMin = fit / this.cell
+    this.zMax = this.roams ? 1.7 : 1
+    this.ox = W / 2 - ((board.cols - 1) / 2) * this.cell
     // Поле прижато к низу, всё лишнее место достаётся небу
-    this.oy = H - insets.bottom - ((ROWS - 1) * ROW_H + 0.6) * this.cell
+    this.oy = H - insets.bottom - ((board.rows - 1) * ROW_H + 0.6) * this.cell
     const u = this.u
     u.uRes[0] = W
     u.uRes[1] = H
-    u.uCell = this.cell
-    u.uHorizon = this.oy - 0.72 * this.cell
-    u.uCenter[0] = W / 2
-    u.uCenter[1] = this.pos(cellMid).y
+    this.horizon = this.oy - 0.72 * this.cell
     const tw = Math.min(W * 1.02, 560, (H * 0.42) / TITLE_RATIO)
     u.uTitle.set([(W - tw) / 2, Math.max(insets.top * 0.4, H * 0.05), tw, tw * TITLE_RATIO])
     this.treesHeld = ''
+    this.goal = this.clamp(this.goal)
+    this.cam = { ...this.goal }
+    this.place()
     this.rebuild()
   }
 
+  /** Клетка в координатах поля. */
   pos(i: number): Pt {
-    return { x: this.ox + CELLS[i].x * this.cell, y: this.oy + CELLS[i].y * this.cell }
+    const c = this.board.cells[i]
+    return { x: this.ox + c.x * this.cell, y: this.oy + c.y * this.cell }
+  }
+
+  /* ---------- камера ---------- */
+
+  /** Поле больше экрана, его можно двигать и приближать. */
+  get roams() {
+    return this.zMin < 0.98
+  }
+
+  /** Где точка поля видна на экране. */
+  onScreen(p: Pt, c: Cam = this.cam): Pt {
+    return { x: p.x * c.z + c.x, y: p.y * c.z + c.y }
+  }
+
+  /** Не даёт увести поле за край: вбок до крайних клеток, вверх до грибов, вниз до нижнего ряда. */
+  private clamp(c: Cam): Cam {
+    if (!this.roams) return { x: 0, y: 0, z: 1 }
+    const z = Math.min(this.zMax, Math.max(this.zMin, c.z))
+    const side = 7 / z + this.cell / 2
+    const left = this.ox - side
+    const right = this.ox + (this.board.cols - 1) * this.cell + side
+    const x = (right - left) * z <= this.W + 1 ? this.W / 2 - ((left + right) / 2) * z : Math.min(-left * z, Math.max(this.W - right * z, c.x))
+    const floor = this.H - this.insets.bottom
+    const roof = this.horizon - 1.9 * this.cell
+    const low = floor - floor * z
+    const y = Math.max(low, Math.min(Math.max(low, this.insets.top - roof * z), c.y))
+    return { x, y, z }
+  }
+
+  private moveTo(c: Cam, now = false) {
+    this.goal = this.clamp(c)
+    if (now) this.cam = { ...this.goal }
+  }
+
+  /** Поле идёт за пальцем. */
+  pan(dx: number, dy: number) {
+    this.held = true
+    this.moveTo({ x: this.cam.x + dx, y: this.cam.y + dy, z: this.cam.z }, true)
+  }
+
+  /** Щипок: точка между пальцами остаётся на месте. */
+  zoom(x: number, y: number, k: number) {
+    this.held = true
+    const z = Math.min(this.zMax, Math.max(this.zMin, this.cam.z * k))
+    const r = z / this.cam.z
+    this.moveTo({ x: x - (x - this.cam.x) * r, y: y - (y - this.cam.y) * r, z }, true)
+  }
+
+  /** Палец отпустили: поле ещё немного едет. Скорость в пикселях за секунду. */
+  release(vx = 0, vy = 0) {
+    this.held = false
+    this.moveTo({ x: this.cam.x + vx * 0.16, y: this.cam.y + vy * 0.16, z: this.cam.z })
+  }
+
+  /** Сдвинуть поле ровно настолько, чтобы точка стала видна. */
+  reveal(p: Pt) {
+    if (!this.roams || this.held) return
+    const q = this.onScreen(p, this.goal)
+    const m = this.cell * this.goal.z * 1.6
+    const dx = Math.max(0, m - q.x) + Math.min(0, this.W - m - q.x)
+    const dy = Math.max(0, this.insets.top + m / 2 - q.y) + Math.min(0, this.H - this.insets.bottom - m / 2 - q.y)
+    if (dx || dy) this.moveTo({ x: this.goal.x + dx, y: this.goal.y + dy, z: this.goal.z })
+  }
+
+  private sees(p: Pt) {
+    const q = this.onScreen(p)
+    return q.x > 0 && q.x < this.W
+  }
+
+  /** Ставит сцену туда, куда смотрит камера. */
+  private place() {
+    const { cam: c, u } = this
+    for (const box of [this.field, this.light]) {
+      box.position.set(c.x, c.y)
+      box.scale.set(c.z)
+    }
+    // Шлейфы нарисованы в прошлом кадре: говорим шейдеру, где тогда была эта точка
+    const [x, y, z] = u.uCam
+    u.uWas.set([x - (c.x * z) / c.z, y - (c.y * z) / c.z, z / c.z])
+    u.uCam.set([c.x, c.y, c.z])
+    u.uCell = this.cell * c.z
+    u.uHorizon = this.horizon * c.z + c.y
+    const mid = this.onScreen({ x: this.ox + ((this.board.cols - 1) / 2) * this.cell, y: this.oy + 5 * ROW_H * this.cell })
+    u.uCenter[0] = mid.x
+    u.uCenter[1] = mid.y
   }
 
   /** Клетка под точкой экрана или -1. */
-  hit(x: number, y: number): number {
+  hit(sx: number, sy: number): number {
+    const x = (sx - this.cam.x) / this.cam.z
+    const y = (sy - this.cam.y) / this.cam.z
     let best = -1
     let bd = (this.cell * 0.62) ** 2
-    for (let i = 0; i < N; i++) {
+    for (let i = 0; i < this.board.n; i++) {
       const p = this.pos(i)
       const d = (p.x - x) ** 2 + (p.y - y) ** 2
       if (d < bd) {
@@ -232,7 +343,10 @@ export class Scene {
     this.edges.clear()
     this.fx = []
     this.spin.clear()
-    this.changed.fill(-10)
+    const board = boardOf(s)
+    const resized = board !== this.board
+    this.board = board
+    this.changed = new Float32Array(board.n).fill(-10)
     this.spores?.destroy()
     this.spores = null
     this.u.uBurst = 0
@@ -242,7 +356,16 @@ export class Scene {
     this.state = s
     s.spirals.forEach((x) => this.spin.set(x.center, this.time - 9))
     this.syncEdges(true)
-    this.rebuild()
+    if (resized && this.W) this.measure()
+    else this.rebuild()
+    this.held = false
+    if (this.W) {
+      // Сначала всё поле целиком, потом камера подплывает к своему сердцу
+      this.moveTo({ x: 0, y: 0, z: this.zMin }, true)
+      const home = this.pos(s.hearts[this.viewer ?? 0])
+      this.moveTo({ x: this.W / 2 - home.x, y: 0, z: 1 })
+      this.place()
+    }
   }
 
   setPhase(p: Phase | 'menu') {
@@ -253,7 +376,7 @@ export class Scene {
     const prev = this.state
     this.state = s
     const now = this.time
-    if (prev) for (let i = 0; i < N; i++) if (prev.owner[i] !== s.owner[i] || prev.dead[i] > 0 !== s.dead[i] > 0) this.changed[i] = now
+    if (prev) for (let i = 0; i < this.board.n; i++) if (prev.owner[i] !== s.owner[i] || prev.dead[i] > 0 !== s.dead[i] > 0) this.changed[i] = now
     for (const e of events) {
       if (e.t === 'grow' || e.t === 'cut') {
         this.gaze = this.pos(e.to)
@@ -270,7 +393,7 @@ export class Scene {
       } else if (e.t === 'raise') {
         const p = this.pos(e.cap.cell)
         this.gaze = p
-        this.fx.push({ kind: 'wave', start: now, dur: 1.4, path: [{ x: p.x, y: this.u.uHorizon - this.cell * 0.6 }], size: 4, who: e.cap.owner, seed: 0 })
+        this.fx.push({ kind: 'wave', start: now, dur: 1.4, path: [{ x: p.x, y: this.horizon - this.cell * 0.6 }], size: 4, who: e.cap.owner, seed: 0 })
         if (e.center !== undefined) {
           this.spin.set(e.center, now)
           this.fx.push({ kind: 'wave', start: now + 0.2, dur: 1.6, path: [this.pos(e.center)], size: 4, who: e.cap.owner, seed: 0 })
@@ -282,10 +405,33 @@ export class Scene {
     }
     this.syncEdges(false)
     this.rebuild()
+    this.follow(events)
+  }
+
+  /** Чужой ход за краем экрана: важный показываем, об обычном напоминает волна у края. */
+  private follow(events: GameEvent[]) {
+    if (!this.roams || this.viewer === null) return
+    for (const e of events) {
+      if (e.t === 'raise' && e.cap.owner !== this.viewer) this.reveal(this.pos(e.center ?? e.cap.cell))
+      else if (e.t === 'cut' && e.player !== this.viewer) this.reveal(this.pos(e.to))
+      else if (e.t === 'grow' && e.player !== this.viewer && !this.sees(this.pos(e.to))) {
+        const q = this.onScreen(this.pos(e.to))
+        const { x, y, z } = this.cam
+        const edge = { x: ((q.x < 0 ? 0 : this.W) - x) / z, y: (q.y - y) / z }
+        this.fx.push({ kind: 'wave', start: this.time + 0.3, dur: 1.5, path: [edge], size: 1.6, who: e.player, seed: 0 })
+      }
+    }
   }
 
   setMarks(m: Marks) {
+    const spots = (x: Marks) => [...x.hi].filter(([, k]) => k === HI.cap).map(([i]) => this.pos(i))
+    // Выбрали гриб, а места для него не видно: показываем ближайшее
+    const caps = this.roams && !spots(this.marks).length ? spots(m) : []
     this.marks = m
+    if (caps.length && !caps.some((p) => this.sees(p))) {
+      const off = (p: Pt) => Math.abs(this.onScreen(p).x - this.W / 2)
+      this.reveal(caps.sort((a, b) => off(a) - off(b))[0])
+    }
     this.buildCells()
   }
 
@@ -336,7 +482,7 @@ export class Scene {
         birth: instant ? now - 9 : now + (main ? 0 : 0.35), dur: main ? 0.75 : 0.6, dead: 0, gone: 0,
       })
     }
-    for (let b = 0; b < N; b++) {
+    for (let b = 0; b < this.board.n; b++) {
       const who = s.owner[b]
       if (who < 0) continue
       const w = who as Player
@@ -375,7 +521,7 @@ export class Scene {
     const h = this.cell * 0.6
     const { hi, ghost, who } = this.marks
     const roots = new Set(s.trees.flatMap((t) => t.cells))
-    for (let i = 0; i < N; i++) {
+    for (let i = 0; i < this.board.n; i++) {
       const p = this.pos(i)
       const info = [s.owner[i], hi.get(i) ?? 0, this.changed[i], roots.has(i) ? 1 : 0]
       const misc = [s.dead[i] > 0 ? 0.4 + 0.1 * s.dead[i] : 0, (i * 0.618) % 1, ghost?.to === i ? 1 : 0, who]
@@ -400,7 +546,7 @@ export class Scene {
       }
       const A = this.pos(e.a)
       const B = this.pos(e.b)
-      const far = !NEIGHBORS[e.a].includes(e.b)
+      const far = !this.board.neighbors[e.a].includes(e.b)
       const path = far ? spiralPath(A, B) : wander(A, B, e.seed, c * (e.main ? 0.13 : 0.2))
       const w = e.main ? c * 0.24 : c * 0.1
       ribbon(b, path, (t) => w * (1.08 - 0.22 * t), (e.seed % 97) / 97, 0, e, e.who, e.depth, -1)
@@ -424,7 +570,7 @@ export class Scene {
     for (const cap of s.caps) {
       const p = this.pos(cap.cell)
       const life = { birth: -99, dur: 1, dead: 0, gone: 0 }
-      ribbon(b, wander(p, { x: p.x, y: this.u.uHorizon + 2 }, cap.cell + 5, c * 0.06, 8), () => c * 0.2, 0.3, 0, life, cap.owner, depths(s, cap.owner)[cap.cell], -1)
+      ribbon(b, wander(p, { x: p.x, y: this.horizon + 2 }, cap.cell + 5, c * 0.06, 8), () => c * 0.2, 0.3, 0, life, cap.owner, depths(s, cap.owner)[cap.cell], -1)
     }
     this.swap(this.threads, b.build())
   }
@@ -444,7 +590,7 @@ export class Scene {
     this.treesHeld = held
     const b = threadBatch()
     const c = this.cell
-    const hz = this.u.uHorizon
+    const hz = this.horizon
     const life = { birth: -99, dur: 1, dead: 0, gone: 0 }
     s.trees.forEach((t, i) => {
       const r = rng(s.seed * 13 + i * 101)
@@ -490,7 +636,7 @@ export class Scene {
   }
 
   private capPos(cell: number): Pt {
-    return { x: this.pos(cell).x, y: this.u.uHorizon - this.cell * 0.78 }
+    return { x: this.pos(cell).x, y: this.horizon - this.cell * 0.78 }
   }
 
   private sprites = glyphBatch()
@@ -504,7 +650,7 @@ export class Scene {
       const eyes = this.eyes
       s.trees.forEach((t, i) => {
         const p = this.pos(t.cells[0])
-        if (this.u.uTop > 0.01) sprite(b, p.x, this.u.uHorizon - c * 0.55, c * 0.95, c * 0.95, [8, i * 0.37, 0, this.u.uTop], [0, 0, 0, c])
+        if (this.u.uTop > 0.01) sprite(b, p.x, this.horizon - c * 0.55, c * 0.95, c * 0.95, [8, i * 0.37, 0, this.u.uTop], [0, 0, 0, c])
         if (eyes > 0.03) {
           const n = 1 + (i % 2)
           for (let k = 0; k < n; k++) {
@@ -522,7 +668,7 @@ export class Scene {
         const R = c * 2.5 * elastic(age)
         sprite(b, p.x, p.y, R, R, [5, center * 0.17, 0, Math.min(1, age * 2)], [owner, 1, 0, c])
         // Колечки одного цвета отмечают клетки, которые стали соседями
-        spiralLinks(center).forEach((pair, k) => {
+        this.board.spiralLinks(center).forEach((pair, k) => {
           const near = pair.some((i) => s.owner[i] >= 0) ? 0.95 : 0.28
           for (const i of pair) {
             const q = this.pos(i)
@@ -563,7 +709,9 @@ export class Scene {
       const a = i * 2.4
       const x = ((Math.sin(now * 0.05 * (1 + (i % 5) * 0.2) + a * 3) + 1) / 2) * this.W
       const y = this.u.uHorizon * (0.35 + 0.6 * ((Math.sin(now * 0.09 + a * 5) + 1) / 2))
-      sprite(b, x, y, 5, 5, [6, (i * 0.37) % 1, 0, 0.35 + 0.35 * Math.sin(now * 1.2 + i * 9)], [i % 2, 0, 0, c])
+      // Светлячки живут на экране, а не на поле
+      const { x: cx, y: cy, z } = this.cam
+      sprite(b, (x - cx) / z, (y - cy) / z, 5 / z, 5 / z, [6, (i * 0.37) % 1, 0, 0.35 + 0.35 * Math.sin(now * 1.2 + i * 9)], [i % 2, 0, 0, c])
     }
     const buffer = this.glyphs.geometry.getBuffer('aPosition')
     b.writeTo(buffer.data as Float32Array)
@@ -593,8 +741,11 @@ export class Scene {
 
   finale() {
     const s = this.state!
-    const src = s.caps.map((c) => this.capPos(c.cell))
-    if (!src.length) src.push(...s.hearts.map((h) => this.pos(h)))
+    // На рассвете виден весь лес, споры летят оттуда, где грибы окажутся на экране
+    this.held = false
+    this.moveTo({ x: 0, y: 0, z: this.zMin })
+    const from = s.caps.length ? s.caps.map((c) => this.capPos(c.cell)) : s.hearts.map((h) => this.pos(h))
+    const src = from.map((p) => this.onScreen(p, this.goal))
     const R = Math.min(this.W * 0.44, this.H * 0.26)
     const m = new Mesh({ geometry: sporeGeometry(s, src, R, 3600), shader: this.shader(S.SPORE_VS, S.SPORE_FS) })
     this.spores?.destroy()
@@ -643,6 +794,15 @@ export class Scene {
     u.uTime = this.time
     u.uDt = Math.max(dt, 0.001)
 
+    if (!this.held) {
+      const c = this.cam
+      const to = this.goal
+      const near = 1 - Math.exp(-dt * 5.5)
+      const still = Math.abs(to.x - c.x) + Math.abs(to.y - c.y) < 0.2 && Math.abs(to.z - c.z) < 0.001
+      this.cam = still ? { ...to } : { x: lerp(c.x, to.x, near), y: lerp(c.y, to.y, near), z: lerp(c.z, to.z, near) }
+    }
+    this.place()
+
     // Настроение перетекает за несколько секунд, без скачков
     const to = MOODS[this.phase]
     const k = 1 - Math.exp(-dt * 0.75)
@@ -670,7 +830,7 @@ export class Scene {
 
     u.uSpirals.fill(0)
     this.state?.spirals.slice(0, 6).forEach((s, i) => {
-      const p = this.pos(s.center)
+      const p = this.onScreen(this.pos(s.center))
       const age = Math.min(1, (this.time - (this.spin.get(s.center) ?? this.time)) / 1.8)
       u.uSpirals.set([p.x, p.y, elastic(age) * (0.4 + 0.6 * this.fxLevel), i % 2 ? -1 : 1], i * 4)
     })
@@ -707,13 +867,16 @@ export class Scene {
       u.uBike.fill(0)
       return
     }
-    const x = -40 + (this.W + 80) * t
-    const y = u.uHorizon - this.cell * 0.12
+    // Едет вдоль всего поля
+    const left = Math.min(0, this.ox - this.cell)
+    const x = left - 40 + (this.W - 2 * left + 80) * t
+    const y = this.horizon - this.cell * 0.12
     this.bike.visible = t <= 1.05
     this.bike.pose(x, y - 1.5 * Math.sin(this.time * 2), 1, Math.max(1.15, this.cell / 34))
     const hueShift = (this.time * 60) % 360
     this.bike.tint = `hsl(${hueShift}, 100%, 78%)`
-    u.uBike.set([x, y - 20, Math.min(1, t * 8, (1.25 - t) * 4) * (0.35 + 0.65 * this.fxLevel), 1])
+    const seen = this.onScreen({ x, y: y - 20 })
+    u.uBike.set([seen.x, seen.y, Math.min(1, t * 8, (1.25 - t) * 4) * (0.35 + 0.65 * this.fxLevel), 1])
   }
 
   setPhaseFrom(s: State) {
@@ -725,5 +888,3 @@ export class Scene {
     this.renderer.destroy()
   }
 }
-
-const cellMid = CELLS.findIndex((c) => c.row === 5 && c.col === 4)

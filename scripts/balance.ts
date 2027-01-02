@@ -2,19 +2,23 @@
 import { availableParallelism } from 'node:os'
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads'
 import { chooseAction, type Level } from '../src/core/ai.ts'
+import type { Size } from '../src/core/board.ts'
 import { rng } from '../src/core/rng.ts'
-import { income, isLegal, netSize, newGame, play, points, winner, RULES } from '../src/core/rules.ts'
+import { fieldOf, income, isLegal, netSize, newGame, play, points, winner, RULES } from '../src/core/rules.ts'
 
-// Простая игра: VARIANT=simple npm run balance
+// Простая игра: VARIANT=simple npm run balance, среднее поле: SIZE=medium npm run balance
 // Проба других чисел: RULES='{"cutCost":3}' npm run balance
+// То, что зависит от размера: FIELD='{"rounds":30}'
+const size = (process.env.SIZE ?? 'small') as Size
 Object.assign(RULES, JSON.parse(process.env.RULES ?? '{}'))
+Object.assign(RULES.field[size], JSON.parse(process.env.FIELD ?? '{}'))
 
 type Totals = Record<string, number>
 
 function run(from: number, to: number, levels: [Level, Level]): Totals {
   const t: Totals = { games: 0, first: 0, second: 0, draw: 0, points: 0, zero: 0, cuts: 0, caps: 0, capDead: 0, plain: 0, mirror: 0, spiral: 0, slips: 0, income: 0, net: 0, ms: 0, moves: 0, maxMs: 0, comeback: 0, splitLoss: 0, linkGrow: 0 }
   for (let seed = from; seed < to; seed++) {
-    let s = newGame(seed, process.env.VARIANT === 'simple' ? 'simple' : 'magic')
+    let s = newGame(seed, process.env.VARIANT === 'simple' ? 'simple' : 'magic', size)
     const rand = rng(seed * 7919 + 1)
     let mid: number | null = null
     while (!s.over) {
@@ -28,7 +32,7 @@ function run(from: number, to: number, levels: [Level, Level]): Totals {
       if (a.t === 'grow' && s.links.some(([x, y]) => (x === a.from && y === a.to) || (y === a.from && x === a.to))) t.linkGrow++
       const r = play(s, a)
       s = r.state
-      if (s.ply === 24 && mid === null) mid = winner(s)
+      if (s.ply === fieldOf(s).rounds && mid === null) mid = winner(s)
       for (const e of r.events) {
         if (e.t === 'cut') t.cuts++
         if (e.t === 'raise') { t.caps++; t[e.cap.kind]++ }
@@ -54,7 +58,8 @@ function run(from: number, to: number, levels: [Level, Level]): Totals {
 if (isMainThread) {
   const games = Number(process.argv[2] ?? 400)
   const n = Math.max(1, Math.min(8, availableParallelism() - 2))
-  for (const levels of [['awake', 'awake'], ['awake', 'sleepy'], ['sleepy', 'awake']] as [Level, Level][]) {
+  // EVEN=1 — только равные соперники
+  for (const levels of ([['awake', 'awake'], ['awake', 'sleepy'], ['sleepy', 'awake']] as [Level, Level][]).slice(0, process.env.EVEN ? 1 : 3)) {
     const parts = await Promise.all(
       Array.from({ length: n }, (_, i) => new Promise<Totals>((ok, bad) => {
         const w = new Worker(new URL(import.meta.url), { workerData: { from: 1 + Math.floor((games * i) / n), to: 1 + Math.floor((games * (i + 1)) / n), levels } })

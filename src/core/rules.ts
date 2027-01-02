@@ -1,4 +1,4 @@
-import { CELLS, N, NEIGHBORS, cellRC, distance, flip, mirrorAround, spiralLinks } from './board.ts'
+import { boardOf, type Board, type Size } from './board.ts'
 import { rng } from './rng.ts'
 
 export type Player = 0 | 1
@@ -10,13 +10,47 @@ export type Variant = 'simple' | 'magic'
 export const PHASES = ['dew', 'whisper', 'bloom', 'one', 'dawn'] as const
 export type Phase = (typeof PHASES)[number]
 
+/** То, что зависит от размера поля. */
+export interface FieldRules {
+  rounds: number
+  /** с какого раунда (от 0) начинается каждая фаза */
+  phaseStart: number[]
+  /** где сердце левого игрока: ряд и место в нём */
+  heart: [number, number]
+  /** глубина корней: наименьшая и сколько к ней может добавиться. Последнее дерево среднее, остальные парами */
+  roots: [number, number][]
+  /** через сколько клеток стоят деревья */
+  step: number
+  /** второй получает больше, чтобы первый ход не решал партию */
+  startSap: Record<Variant, [number, number]>
+  /** сколько грибов на листке у каждого */
+  sheet: Record<Variant, Record<Kind, number>>
+}
+
+const FIELD: Record<Size, FieldRules> = {
+  small: {
+    rounds: 24,
+    phaseStart: [0, 6, 12, 18, 20],
+    heart: [6, 1],
+    roots: [[3, 2], [4, 3], [6, 3]],
+    step: 2,
+    startSap: { simple: [1, 4], magic: [2, 3] },
+    sheet: { simple: { plain: 5, mirror: 0, spiral: 0 }, magic: { plain: 0, mirror: 3, spiral: 2 } },
+  },
+  medium: {
+    rounds: 32,
+    phaseStart: [0, 8, 16, 25, 27],
+    heart: [8, 2],
+    roots: [[3, 2], [4, 3], [7, 3]],
+    step: 3,
+    startSap: { simple: [1, 4], magic: [2, 3] },
+    sheet: { simple: { plain: 7, mirror: 0, spiral: 0 }, magic: { plain: 0, mirror: 4, spiral: 3 } },
+  },
+}
+
 /** Числа баланса. Подобраны прогоном `npm run balance`. */
 export const RULES = {
-  rounds: 24,
-  /** с какого раунда (от 0) начинается каждая фаза */
-  phaseStart: [0, 6, 12, 18, 20],
-  /** второй получает больше, чтобы первый ход не решал партию */
-  startSap: { simple: [1, 4], magic: [2, 3] } as Record<Variant, [number, number]>,
+  field: FIELD,
   maxSap: 9,
   cutCost: 3,
   capCost: 5,
@@ -27,12 +61,8 @@ export const RULES = {
   mirrorTurns: 2,
   /** действий за ход, пока сеть общая */
   oneActions: 2,
-  /** сколько грибов на листке у каждого */
-  sheet: {
-    simple: { plain: 5, mirror: 0, spiral: 0 },
-    magic: { plain: 0, mirror: 3, spiral: 2 },
-  } as Record<Variant, Record<Kind, number>>,
 }
+export const fieldOf = (s: { size: Size }): FieldRules => RULES.field[s.size]
 
 export interface Tree {
   /** клетки корня сверху вниз */
@@ -50,6 +80,7 @@ export interface Cap {
 export interface State {
   seed: number
   variant: Variant
+  size: Size
   trees: Tree[]
   hearts: [number, number]
   /** -1 пусто, иначе игрок */
@@ -89,12 +120,13 @@ export type GameEvent =
   | { t: 'over' }
 
 export const other = (p: Player): Player => (p ? 0 : 1)
-export const roundOf = (s: State) => Math.min(RULES.rounds - 1, Math.floor(s.ply / 2))
+export const roundOf = (s: State) => Math.min(fieldOf(s).rounds - 1, Math.floor(s.ply / 2))
 
 export function phaseIndex(s: State): number {
   const r = roundOf(s)
+  const { phaseStart } = fieldOf(s)
   let i = 0
-  while (i + 1 < RULES.phaseStart.length && r >= RULES.phaseStart[i + 1]) i++
+  while (i + 1 < phaseStart.length && r >= phaseStart[i + 1]) i++
   return i
 }
 export const phaseOf = (s: State): Phase => PHASES[phaseIndex(s)]
@@ -102,34 +134,38 @@ export const isOne = (s: State) => phaseOf(s) === 'one'
 
 /* ---------- начало партии ---------- */
 
-function growRoot(rand: () => number, col: number, depth: number, taken: Set<number>, bias: number, limit: (i: number) => boolean) {
-  const cells = [cellRC(0, col)]
+function growRoot(b: Board, rand: () => number, col: number, depth: number, taken: Set<number>, bias: number, limit: (i: number) => boolean) {
+  const cells = [b.rc(0, col)]
   while (cells.length < depth) {
     const last = cells[cells.length - 1]
-    const down = NEIGHBORS[last].filter(
-      (i) => CELLS[i].row === CELLS[last].row + 1 && !taken.has(i) && limit(i),
+    const down = b.neighbors[last].filter(
+      (i) => b.cells[i].row === b.cells[last].row + 1 && !taken.has(i) && limit(i),
     )
     if (!down.length) break
-    down.sort((a, b) => (CELLS[a].x - CELLS[b].x) * bias)
+    down.sort((i, j) => (b.cells[i].x - b.cells[j].x) * bias)
     cells.push(down[rand() < 0.68 ? 0 : down.length - 1])
   }
   return cells
 }
 
-export function newGame(seed: number, variant: Variant = 'magic'): State {
+export function newGame(seed: number, variant: Variant = 'magic', size: Size = 'small'): State {
   const rand = rng(seed)
-  const hearts: [number, number] = [cellRC(6, 1), cellRC(6, 7)]
+  const b = boardOf({ size })
+  const { heart, roots, step, startSap, sheet } = fieldOf({ size })
+  const { cells: C, flip, n } = b
+  const middle = (b.cols - 1) / 2
+  const home = b.rc(...heart)
+  const hearts: [number, number] = [home, flip(home)]
   const taken = new Set<number>()
   const trees: Tree[] = []
-  const left = (i: number) => CELLS[i].x < 4 && distance(i, hearts[0]) > 1
+  const left = (i: number) => C[i].x < middle && b.distance(i, home) > 1
 
   // Поле зеркальное, чтобы никому не досталась лучшая половина.
   const outer = rand() < 0.5 ? 0 : 1
-  for (const [col, depth] of [
-    [outer, 3 + Math.floor(rand() * 2)],
-    [outer + 2, 4 + Math.floor(rand() * 3)],
-  ]) {
-    const cells = growRoot(rand, col, depth, taken, rand() < 0.5 ? 1 : -1, left)
+  const depth = ([least, more]: [number, number]) => least + Math.floor(rand() * more)
+  const pairs = roots.slice(0, -1).map((r, k) => [outer + step * k, depth(r)])
+  for (const [col, deep] of pairs) {
+    const cells = growRoot(b, rand, col, deep, taken, rand() < 0.5 ? 1 : -1, left)
     for (const c of cells) {
       taken.add(c)
       taken.add(flip(c))
@@ -137,26 +173,27 @@ export function newGame(seed: number, variant: Variant = 'magic'): State {
     trees.push({ cells }, { cells: cells.map(flip) })
   }
   // Среднее дерево уходит глубже всех: за него и начинается спор.
-  const mid = growRoot(rand, 4, 6 + Math.floor(rand() * 3), taken, rand() < 0.5 ? 1 : -1, (i) => Math.abs(CELLS[i].x - 4) < 1)
+  const mid = growRoot(b, rand, middle, depth(roots[roots.length - 1]), taken, rand() < 0.5 ? 1 : -1, (i) => Math.abs(C[i].x - middle) < 1)
   trees.push({ cells: mid })
 
-  const owner = Array<number>(N).fill(-1)
+  const owner = Array<number>(n).fill(-1)
   owner[hearts[0]] = 0
   owner[hearts[1]] = 1
   const s: State = {
     seed,
     variant,
+    size,
     trees,
     hearts,
     owner,
-    from: Array<number>(N).fill(-1),
-    dead: Array<number>(N).fill(0),
-    deadOf: Array<number>(N).fill(-1),
+    from: Array<number>(n).fill(-1),
+    dead: Array<number>(n).fill(0),
+    deadOf: Array<number>(n).fill(-1),
     caps: [],
     spirals: [],
     links: [],
-    sap: [...RULES.startSap[variant]],
-    sheet: [{ ...RULES.sheet[variant] }, { ...RULES.sheet[variant] }],
+    sap: [...startSap[variant]],
+    sheet: [{ ...sheet[variant] }, { ...sheet[variant] }],
     mirror: [0, 0],
     ply: 0,
     turn: 0,
@@ -186,18 +223,19 @@ export function clone(s: State): State {
 
 /** Соседи с учётом закрученных участков. */
 export function neighbors(s: State, i: number): number[] {
-  if (!s.links.length) return NEIGHBORS[i]
-  let out = NEIGHBORS[i]
+  const near = boardOf(s).neighbors[i]
+  if (!s.links.length) return near
+  let out = near
   for (const [a, b] of s.links) {
-    if (a === i) out = out === NEIGHBORS[i] ? [...out, b] : (out.push(b), out)
-    else if (b === i) out = out === NEIGHBORS[i] ? [...out, a] : (out.push(a), out)
+    if (a === i) out = out === near ? [...out, b] : (out.push(b), out)
+    else if (b === i) out = out === near ? [...out, a] : (out.push(a), out)
   }
   return out
 }
 
 /** Расстояние от сердца по своей сети, -1 — связи нет. */
 export function depths(s: State, p: Player): number[] {
-  const d = Array<number>(N).fill(-1)
+  const d = Array<number>(s.owner.length).fill(-1)
   const queue = [s.hearts[p]]
   d[s.hearts[p]] = 0
   for (let k = 0; k < queue.length; k++) {
@@ -280,7 +318,7 @@ export function growTargets(s: State, p: Player = s.turn): Map<number, number> {
   const their = isOne(s) ? depths(s, other(p)) : null
   const out = new Map<number, number>()
   const best = new Map<number, number>()
-  for (let i = 0; i < N; i++) {
+  for (let i = 0; i < s.owner.length; i++) {
     if (!canStart(s, i, p)) continue
     const d = s.owner[i] === p ? own[i] : 100 + (their?.[i] ?? 0)
     for (const j of neighbors(s, i)) {
@@ -300,24 +338,26 @@ export function canAffordCap(s: State, kind: Kind, p: Player = s.turn): boolean 
 /** Клетки у поверхности, где игрок может поднять гриб. */
 export function capCells(s: State, p: Player = s.turn): number[] {
   const out: number[] = []
-  for (let i = 0; i < N && CELLS[i].row === 0; i++) {
+  for (let i = 0; i < boardOf(s).cols; i++) {
     if (s.owner[i] === p && !s.caps.some((c) => c.cell === i)) out.push(i)
   }
   return out
 }
 
 export function canSpiral(s: State, center: number): boolean {
-  if (s.spirals.some((x) => distance(x.center, center) < 2)) return false
-  return spiralLinks(center).length >= 2
+  const b = boardOf(s)
+  if (s.spirals.some((x) => b.distance(x.center, center) < 2)) return false
+  return b.spiralLinks(center).length >= 2
 }
 
 export function isLegal(s: State, a: Action): boolean {
   if (s.over) return false
   const p = s.turn
+  const n = s.owner.length
   switch (a.t) {
     case 'grow':
       return (
-        a.from >= 0 && a.from < N && a.to >= 0 && a.to < N &&
+        a.from >= 0 && a.from < n && a.to >= 0 && a.to < n &&
         canStart(s, a.from, p) &&
         neighbors(s, a.from).includes(a.to) &&
         canEnter(s, a.to, p)
@@ -326,7 +366,7 @@ export function isLegal(s: State, a: Action): boolean {
       return (
         canAffordCap(s, a.kind, p) &&
         capCells(s, p).includes(a.cell) &&
-        (a.kind !== 'spiral' || (a.center !== undefined && a.center >= 0 && a.center < N && canSpiral(s, a.center)))
+        (a.kind !== 'spiral' || (a.center !== undefined && a.center >= 0 && a.center < n && canSpiral(s, a.center)))
       )
     case 'pass':
       return growTargets(s, p).size === 0
@@ -339,7 +379,7 @@ export function isLegal(s: State, a: Action): boolean {
 function prune(s: State, p: Player, ev: GameEvent[] | null) {
   const d = depths(s, p)
   const gone: number[] = []
-  for (let i = 0; i < N; i++) if (s.owner[i] === p && d[i] < 0) gone.push(i)
+  for (let i = 0; i < d.length; i++) if (s.owner[i] === p && d[i] < 0) gone.push(i)
   if (!gone.length) return
   for (const i of gone) {
     s.owner[i] = -1
@@ -363,7 +403,7 @@ export function applyTo(s: State, a: Action, ev: GameEvent[] | null = null): Sta
     let to = a.to
     if (s.mirror[p] > 0) {
       // Под зеркалом нить уходит в другую сторону, если там можно расти.
-      const m = mirrorAround(a.from, a.to)
+      const m = boardOf(s).mirrorAround(a.from, a.to)
       if (m >= 0 && m !== to && neighbors(s, a.from).includes(m) && canEnter(s, m, p)) {
         ev?.push({ t: 'slip', player: p, wanted: to, got: m })
         to = m
@@ -391,7 +431,7 @@ export function applyTo(s: State, a: Action, ev: GameEvent[] | null = null): Sta
       s.mirror[other(p)] = RULES.mirrorTurns
     } else if (a.kind === 'spiral') {
       s.spirals.push({ center: a.center!, owner: p })
-      s.links.push(...spiralLinks(a.center!))
+      s.links.push(...boardOf(s).spiralLinks(a.center!))
     }
     ev?.push({ t: 'raise', cap, center: a.center })
   }
@@ -403,9 +443,9 @@ export function applyTo(s: State, a: Action, ev: GameEvent[] | null = null): Sta
 function endTurn(s: State, ev: GameEvent[] | null) {
   const p = s.turn
   if (s.mirror[p] > 0) s.mirror[p]--
-  for (let i = 0; i < N; i++) if (s.dead[i] > 0 && --s.dead[i] === 0) s.deadOf[i] = -1
+  for (let i = 0; i < s.dead.length; i++) if (s.dead[i] > 0 && --s.dead[i] === 0) s.deadOf[i] = -1
 
-  if (s.ply + 1 >= RULES.rounds * 2) {
+  if (s.ply + 1 >= fieldOf(s).rounds * 2) {
     s.over = true
     ev?.push({ t: 'over' })
     return

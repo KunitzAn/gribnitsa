@@ -1,10 +1,9 @@
 import { useEffect, useRef } from 'react'
 import type { Sound } from '../audio/sound.ts'
-import { N } from '../core/board.ts'
 import { canSpiral, capCells, growTargets, newGame, phaseOf, play, type State } from '../core/rules.ts'
 import { think } from '../game/brain.ts'
 import { lessonsFor } from '../game/lessons.ts'
-import { ME, randomSeed, useGame, type Mode } from '../game/store.ts'
+import { ME, randomSeed, read, useGame, write, type Mode } from '../game/store.ts'
 import { HI, Scene, type Marks } from '../render/scene.ts'
 
 /** В обучении светится только нужная клетка. */
@@ -31,13 +30,15 @@ function marksFor(s: State, mode: Mode, over: number): Marks {
     } else if (mode.t === 'cap') {
       for (const c of capCells(s)) hi.set(c, HI.cap)
     } else {
-      for (let i = 0; i < N; i++) if (canSpiral(s, i)) hi.set(i, HI.spiral)
+      for (let i = 0; i < s.owner.length; i++) if (canSpiral(s, i)) hi.set(i, HI.spiral)
       hi.set(mode.cell, HI.cap)
     }
     if (mode.t !== 'grow' && hi.has(over)) ghost = { from: over, to: over }
   }
   return { hi, ghost, who: ME }
 }
+
+const MOVED = 'gribnitsa:moved'
 
 /** Холст и всё, что связывает партию с картинкой и звуком. */
 export function Stage() {
@@ -78,6 +79,16 @@ export function Stage() {
       }
     }
 
+    /** Пока ни разу не двигали большое поле, напоминаем, что это можно. */
+    const teach = () => {
+      if (!scene?.roams || read(MOVED)) return
+      const { state } = useGame.getState()
+      setTimeout(() => {
+        const g = useGame.getState()
+        if (!dead && g.screen === 'game' && g.state.seed === state.seed && !read(MOVED)) g.say('Двигай поле пальцем, щипком меняй масштаб')
+      }, 2600)
+    }
+
     const enter = () => {
       const g = useGame.getState()
       scene!.showTitle = g.screen === 'menu'
@@ -93,6 +104,7 @@ export function Stage() {
         if (g.state.over) scene!.finale()
         sound?.setPhase(phaseOf(g.state))
         marks()
+        teach()
       }
     }
 
@@ -129,7 +141,7 @@ export function Stage() {
             s.sync(g.state, g.events)
             s.setPhaseFrom(g.state)
             sound?.setPhase(phaseOf(g.state))
-            sound?.play(g.events)
+            sound?.play(g.events, g.state.size)
             if (g.state.over) s.finale()
           }
           if (g.state !== old.state || g.mode !== old.mode) marks()
@@ -160,18 +172,78 @@ export function Stage() {
       over = c
       marks()
     }
+    // Большое поле двигают одним пальцем, а двумя приближают. Ход — это короткое касание
+    const fingers = new Map<number, { x: number; y: number }>()
+    let start = { x: 0, y: 0 }
+    let moved = false
+    let speed = { x: 0, y: 0, t: 0 }
+    /** Середина между пальцами и расстояние между ними. */
+    const grip = () => {
+      const [a, b = a] = [...fingers.values()]
+      return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.hypot(a.x - b.x, a.y - b.y) }
+    }
+    const drag = (e: PointerEvent) => {
+      if (!scene || !fingers.has(e.pointerId)) return false
+      const was = grip()
+      const p = { x: e.offsetX, y: e.offsetY }
+      if (!moved && Math.hypot(p.x - start.x, p.y - start.y) < 9) return false
+      fingers.set(e.pointerId, p)
+      if (!moved) {
+        // Порог пройден: дальше поле идёт ровно за пальцем, без скачка
+        moved = true
+        hover(-1)
+        return true
+      }
+      const now = grip()
+      scene.pan(now.x - was.x, now.y - was.y)
+      if (fingers.size > 1 && was.d > 0) scene.zoom(now.x, now.y, now.d / was.d)
+      const dt = Math.max(1, e.timeStamp - speed.t) / 1000
+      const k = Math.min(1, dt * 25)
+      speed = { x: speed.x + ((now.x - was.x) / dt - speed.x) * k, y: speed.y + ((now.y - was.y) / dt - speed.y) * k, t: e.timeStamp }
+      return true
+    }
+    /** Палец убрали. true — это было движение, а не касание. */
+    const lift = (e: PointerEvent) => {
+      if (!fingers.delete(e.pointerId) || !moved) return false
+      if (!fingers.size) {
+        const fast = e.timeStamp - speed.t < 60
+        if (!read(MOVED)) write(MOVED, true)
+        scene?.release(fast ? speed.x : 0, fast ? speed.y : 0)
+      }
+      speed = { x: 0, y: 0, t: e.timeStamp }
+      return true
+    }
+
     // Нажали — видно, куда пойдёт нить; можно сдвинуть палец и передумать
     const down = (e: PointerEvent) => {
       el.setPointerCapture(e.pointerId)
+      if (scene?.roams && useGame.getState().screen === 'game') {
+        if (!fingers.size) {
+          start = { x: e.offsetX, y: e.offsetY }
+          moved = false
+        }
+        fingers.set(e.pointerId, { x: e.offsetX, y: e.offsetY })
+        speed = { x: 0, y: 0, t: e.timeStamp }
+        if (fingers.size > 1) {
+          moved = true
+          return hover(-1)
+        }
+      }
       hover(at(e))
     }
-    const move = (e: PointerEvent) => (e.pointerType === 'mouse' || e.buttons) && hover(at(e))
+    const move = (e: PointerEvent) => {
+      if (!drag(e) && !(moved && fingers.size) && (e.pointerType === 'mouse' || e.buttons)) hover(at(e))
+    }
     const up = (e: PointerEvent) => {
+      if (lift(e)) return
       const c = at(e)
       hover(e.pointerType === 'mouse' ? c : -1)
       if (useGame.getState().screen === 'game') useGame.getState().tapCell(c)
     }
-    const cancel = () => hover(-1)
+    const cancel = (e: PointerEvent) => {
+      lift(e)
+      hover(-1)
+    }
     el.addEventListener('pointerdown', down)
     el.addEventListener('pointermove', move)
     el.addEventListener('pointerup', up)

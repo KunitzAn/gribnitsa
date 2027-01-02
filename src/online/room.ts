@@ -1,3 +1,4 @@
+import type { Size } from '../core/board.ts'
 import { isLegal, newGame, play, winner, type Action, type GameEvent, type State, type Variant } from '../core/rules.ts'
 import { PROTOCOL, playerOf, type JoinError, type Seat, type Snapshot, type ToServer } from './protocol.ts'
 
@@ -7,6 +8,7 @@ export interface Room {
   code: string
   /** выбирает тот, кто создал комнату */
   variant: Variant
+  size: Size
   tokens: [string, string | null]
   round: number
   rev: number
@@ -20,8 +22,8 @@ const HOUR = 3600_000
 /** Сколько живёт комната без ходов: пустая сутки, с партией неделю. */
 export const lifetime = (r: Room) => (r.tokens[1] ? 7 * 24 : 24) * HOUR
 
-export const openRoom = (code: string, token: string, variant: Variant): Room => ({
-  v: PROTOCOL, code, variant, tokens: [token, null], round: 0, rev: 0, game: null, last: [], wins: [0, 0], asked: null,
+export const openRoom = (code: string, token: string, variant: Variant, size: Size): Room => ({
+  v: PROTOCOL, code, variant, size, tokens: [token, null], round: 0, rev: 0, game: null, last: [], wins: [0, 0], asked: null,
 })
 
 export function seatOf(r: Room, token: unknown): Seat | null {
@@ -34,14 +36,14 @@ export function join(r: Room, token: unknown, fresh: string, seed: number): { to
   if (seatOf(r, token) !== null) return { token: token as string, joined: false }
   if (r.tokens[1]) return 'full'
   r.tokens[1] = fresh
-  r.game = newGame(seed, r.variant)
+  r.game = newGame(seed, r.variant, r.size)
   return { token: fresh, joined: true }
 }
 
 function deal(r: Room, seed: number) {
   r.round++
   r.rev = 0
-  r.game = newGame(seed, r.variant)
+  r.game = newGame(seed, r.variant, r.size)
   r.last = []
   r.asked = null
 }
@@ -49,6 +51,13 @@ function deal(r: Room, seed: number) {
 /** Комната пережила обновление правил: счёт остаётся, партия начинается заново. */
 export function upgrade(r: Room, seed: number): Room {
   if (r.v === PROTOCOL) return r
+  if (r.v === 1) {
+    // До выбора поля все играли на маленьком, правила те же: партия продолжается
+    r.v = 2
+    r.size = 'small'
+    if (r.game) r.game.size = 'small'
+    return r
+  }
   r.v = PROTOCOL
   if (r.game) deal(r, seed)
   return r

@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { chooseAction } from './ai.ts'
-import { CELLS, N, NEIGHBORS, cellRC, distance, flip, mirrorAround, spiralLinks } from './board.ts'
+import { BOARDS, SIZES } from './board.ts'
 import { rng } from './rng.ts'
 import {
-  RULES, depths, growTargets, isLegal, newGame, phaseOf, play, points, sourceFor, treeFeeds, winner,
+  RULES, depths, fieldOf, growTargets, isLegal, newGame, phaseOf, play, points, sourceFor, treeFeeds, winner,
   type Player, type State,
 } from './rules.ts'
+
+const { cells: CELLS, neighbors: NEIGHBORS, rc: cellRC, distance, mirrorAround, spiralLinks } = BOARDS.small
 
 /** Пустая партия без деревьев, чтобы ничего не мешало. */
 function bare(own: [number, number][][] = [[], []]): State {
@@ -17,28 +19,30 @@ function bare(own: [number, number][][] = [[], []]): State {
 const at = cellRC
 
 describe('поле', () => {
-  it('зеркально и связно', () => {
-    expect(N).toBe(85)
-    for (let i = 0; i < N; i++) {
-      expect(flip(flip(i))).toBe(i)
-      expect(CELLS[flip(i)].x).toBeCloseTo(8 - CELLS[i].x)
-      for (const j of NEIGHBORS[i]) expect(NEIGHBORS[j]).toContain(i)
+  it.each(SIZES)('зеркально и связно: %s', (size) => {
+    const b = BOARDS[size]
+    expect(b.n).toBe({ small: 85, medium: 150 }[size])
+    for (let i = 0; i < b.n; i++) {
+      expect(b.flip(b.flip(i))).toBe(i)
+      expect(b.cells[b.flip(i)].x).toBeCloseTo(b.cols - 1 - b.cells[i].x)
+      for (const j of b.neighbors[i]) expect(b.neighbors[j]).toContain(i)
     }
   })
-  it('одно зерно даёт одно поле, стороны равны', () => {
+  it.each(SIZES)('одно зерно даёт одно поле, стороны равны: %s', (size) => {
+    const b = BOARDS[size]
     for (let seed = 0; seed < 200; seed++) {
-      const s = newGame(seed)
-      expect(newGame(seed)).toEqual(s)
-      expect(flip(s.hearts[0])).toBe(s.hearts[1])
-      const outer = s.trees.slice(0, 4)
-      expect(outer.length).toBe(4)
+      const s = newGame(seed, 'magic', size)
+      expect(newGame(seed, 'magic', size)).toEqual(s)
+      expect(b.flip(s.hearts[0])).toBe(s.hearts[1])
+      const outer = s.trees.slice(0, -1)
+      expect(s.trees.length).toBe(5)
       const all = s.trees.flatMap((t) => t.cells)
       expect(new Set(all).size).toBe(all.length)
       for (const t of s.trees) {
-        expect(CELLS[t.cells[0]].row).toBe(0)
-        for (let k = 1; k < t.cells.length; k++) expect(distance(t.cells[k - 1], t.cells[k])).toBe(1)
+        expect(b.cells[t.cells[0]].row).toBe(0)
+        for (let k = 1; k < t.cells.length; k++) expect(b.distance(t.cells[k - 1], t.cells[k])).toBe(1)
       }
-      for (const t of outer) for (const c of t.cells) expect(all).toContain(flip(c))
+      for (const t of outer) for (const c of t.cells) expect(all).toContain(b.flip(c))
     }
   })
   it('отражение вокруг клетки меняет лево и право', () => {
@@ -116,14 +120,14 @@ describe('грибы', () => {
     expect(isLegal({ ...s, sap: [RULES.capCost - 1, 0] }, { t: 'raise', kind: 'mirror', cell: at(0, 1) })).toBe(false)
     const { state } = play(s, { t: 'raise', kind: 'mirror', cell: at(0, 1) })
     expect(points(state, 0)).toBe(RULES.capPoints)
-    expect(state.sheet[0].mirror).toBe(RULES.sheet.magic.mirror - 1)
+    expect(state.sheet[0].mirror).toBe(RULES.field.small.sheet.magic.mirror - 1)
   })
   it('простой гриб даёт только очки', () => {
     const s = { ...newGame(1, 'simple'), ...{ owner: ready().owner, trees: [], sap: [9, 9] as [number, number] } }
     expect(isLegal(s, { t: 'raise', kind: 'mirror', cell: at(0, 1) })).toBe(false)
     const { state } = play(s, { t: 'raise', kind: 'plain', cell: at(0, 1) })
     expect([points(state, 0), state.mirror, state.links]).toEqual([RULES.capPoints, [0, 0], []])
-    expect(state.sheet[0].plain).toBe(RULES.sheet.simple.plain - 1)
+    expect(state.sheet[0].plain).toBe(RULES.field.small.sheet.simple.plain - 1)
   })
   it('Зеркальник отражает ровно два хода соперника', () => {
     let s = play(ready(), { t: 'raise', kind: 'mirror', cell: at(0, 1) }).state
@@ -149,7 +153,7 @@ describe('грибы', () => {
 describe('фазы', () => {
   it('в «Одно целое» растут от чужих нитей, не режут, а потом сеть рвётся', () => {
     let s = bare([[], [[6, 6]]])
-    s.ply = RULES.phaseStart[3] * 2
+    s.ply = fieldOf(s).phaseStart[3] * 2
     s.actions = RULES.oneActions
     expect(phaseOf(s)).toBe('one')
     s.sap = [9, 9]
@@ -180,26 +184,26 @@ describe('фазы', () => {
 describe('целые партии', () => {
   it('доходят до рассвета и не ломают правил', () => {
     for (let seed = 1; seed <= 12; seed++) {
-      let s = newGame(seed, seed % 2 ? 'simple' : 'magic')
+      let s = newGame(seed, seed % 2 ? 'simple' : 'magic', seed % 4 < 2 ? 'small' : 'medium')
       const rand = rng(seed)
       let guard = 0
       while (!s.over) {
         const a = chooseAction(s, rand, 'sleepy')
         expect(isLegal(s, a)).toBe(true)
         s = play(s, a).state
-        expect(++guard).toBeLessThan(80)
+        expect(++guard).toBeLessThan(110)
         for (const p of [0, 1] as Player[]) {
           expect(s.owner[s.hearts[p]]).toBe(p)
           expect(s.sap[p]).toBeGreaterThanOrEqual(0)
           expect(s.sap[p]).toBeLessThanOrEqual(RULES.maxSap)
           if (phaseOf(s) !== 'one') {
             const d = depths(s, p)
-            for (let i = 0; i < N; i++) if (s.owner[i] === p) expect(d[i]).toBeGreaterThanOrEqual(0)
+            for (let i = 0; i < d.length; i++) if (s.owner[i] === p) expect(d[i]).toBeGreaterThanOrEqual(0)
           }
         }
         for (const c of s.caps) expect(s.owner[c.cell]).toBe(c.owner)
       }
-      expect(s.ply).toBe(RULES.rounds * 2 - 1)
+      expect(s.ply).toBe(fieldOf(s).rounds * 2 - 1)
       expect([0, 1, null]).toContain(winner(s))
       expect(sourceFor(s, s.hearts[0])).toBe(-1)
     }

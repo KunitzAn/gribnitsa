@@ -1,5 +1,8 @@
-import { cellRC as at, flip } from '../core/board.ts'
-import { RULES, applyTo, clone, newGame, type Action, type GameEvent, type State, type Variant } from '../core/rules.ts'
+import { BOARDS } from '../core/board.ts'
+import { RULES, applyTo, clone, fieldOf, newGame, type Action, type GameEvent, type State, type Variant } from '../core/rules.ts'
+
+/** Учимся всегда на маленьком поле: оно видно целиком. */
+const { rc: at, flip } = BOARDS.small
 
 /** Что нужно сделать на этом шаге. Остальное поле в обучении не нажимается. */
 export type Goal =
@@ -109,7 +112,7 @@ const ALL: (Lesson & { only?: Variant })[] = [
     text: 'Ближе к утру сети срастутся на два раунда: расти можно от любой нити, резать нельзя. Потом каждому останется своё.',
     goal: { t: 'read' },
     setup: (s) => {
-      s.ply = RULES.phaseStart[3] * 2
+      s.ply = fieldOf(s).phaseStart[3] * 2
     },
   },
   {
@@ -117,7 +120,7 @@ const ALL: (Lesson & { only?: Variant })[] = [
     text: 'Партия идёт с 4:19 до рассвета. Победит тот, у кого больше очков за живые грибы, поэтому береги их связь с сердцем.',
     goal: { t: 'read' },
     setup: (s) => {
-      s.ply = RULES.phaseStart[4] * 2
+      s.ply = fieldOf(s).phaseStart[4] * 2
     },
   },
 ]
